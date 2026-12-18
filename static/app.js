@@ -1,0 +1,2020 @@
+// =====================================================================
+// VN STOCK AI ADVISOR - FRONTEND CONTROLLER (SSI iBOARD THEME)
+// Routing & Auth Interceptor handled by static/backend.js
+// =====================================================================
+
+const APP_PREFIX = window.APP_PREFIX || (window.location.pathname.startsWith('/vn_stock_ai_advisor') ? '/vn_stock_ai_advisor' : '');
+
+let currentTicker = "SSI";
+let currentDate = "";
+let currentStockData = null;
+let stockLoadSeq = 0;
+let stockAbortCtrl = null;
+let watchlistLoadSeq = 0;
+let idleSecondsLeft = 900;
+let idleInterval = null;
+
+// Safe DOM helpers to eliminate any null-reference runtime exceptions
+function safeSetText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = (text !== undefined && text !== null) ? text : "";
+}
+
+function safeSetHTML(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = (html !== undefined && html !== null) ? html : "";
+}
+
+function safeSetDisplay(id, display) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = display;
+}
+
+// ================= Personal Quick List (saved in this browser) =================
+// Starts empty; the user builds it with the ⭐ buttons.
+const QUICK_LIST_KEY = "vnstock_quick_list_v1";
+
+function getSavedQuickList() {
+  try {
+    const list = JSON.parse(localStorage.getItem(QUICK_LIST_KEY) || "[]");
+    return Array.isArray(list) ? list.filter(s => typeof s === "string" && /^[A-Z0-9]{1,10}$/.test(s)) : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveQuickList(list) {
+  try {
+    localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(list));
+  } catch (err) {
+    showToast("Trình duyệt không cho lưu danh sách (chế độ ẩn danh?)");
+  }
+}
+
+function addToQuickList(symbol) {
+  const list = getSavedQuickList();
+  if (list.includes(symbol)) {
+    showToast(`Mã ${symbol} đã có trong Bấm Nhanh`);
+    return;
+  }
+  list.push(symbol);
+  saveQuickList(list);
+  showToast(`⭐ Đã lưu ${symbol} vào Bấm Nhanh`);
+  updateStarButton();
+  loadWatchlist();
+}
+
+function removeFromQuickList(symbol) {
+  saveQuickList(getSavedQuickList().filter(s => s !== symbol));
+  updateStarButton();
+  loadWatchlist();
+}
+
+// Star toggle in the stock header reflects whether the open stock is saved
+function updateStarButton() {
+  updateHoldingButton();
+  const btn = document.getElementById("btn-star-ticker");
+  if (!btn) return;
+  const saved = getSavedQuickList().includes(currentTicker);
+  btn.classList.toggle("saved", saved);
+  btn.textContent = saved ? "★ Đã lưu" : "☆ Lưu Bấm Nhanh";
+  btn.title = saved ? `Bỏ ${currentTicker} khỏi Bấm Nhanh` : `Lưu ${currentTicker} vào Bấm Nhanh`;
+}
+
+// Initialize when DOM is ready
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.IS_STATIC_HOST && !window.getAuthToken()) {
+    window.location.href = window.getLoginUrl();
+    return;
+  }
+  const logoutBtn = document.getElementById("btn-logout");
+  if (logoutBtn && window.IS_STATIC_HOST) {
+    logoutBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      window.clearAuthToken();
+      window.location.href = window.getLoginUrl();
+    });
+  }
+  const migrateBtn = document.getElementById("btn-open-stable-web");
+  if (migrateBtn && !window.IS_STATIC_HOST && window.location.hostname.includes("ts.net") && window.GH_PAGES_URL) {
+    migrateBtn.style.display = "block";
+    migrateBtn.addEventListener("click", () => {
+      const ql = getSavedQuickList();
+      const hash = ql.length ? ("#ql=" + encodeURIComponent(ql.join(","))) : "";
+      window.location.href = window.GH_PAGES_URL + hash;
+    });
+  }
+  initEventListeners();
+  initRankingView();
+  initNewsView();
+  loadDates();
+  startIdleWatchdog();
+  initAlerts();
+  initHoldingDialog();
+});
+
+function initEventListeners() {
+  // Search custom ticker
+  const searchInput = document.getElementById("search-ticker-input");
+  const searchBtn = document.getElementById("btn-search-ticker");
+  
+  const performSearch = () => {
+    const val = searchInput.value.trim().toUpperCase();
+    if (val) {
+      selectTicker(val);
+    }
+  };
+
+  searchBtn.addEventListener("click", performSearch);
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") performSearch();
+  });
+
+  // Save searched ticker (or the one on screen) into the personal quick list
+  document.getElementById("btn-save-ticker").addEventListener("click", () => {
+    const val = searchInput.value.trim().toUpperCase() || currentTicker;
+    if (!/^[A-Z0-9]{1,10}$/.test(val)) {
+      showToast("Mã cổ phiếu không hợp lệ");
+      return;
+    }
+    if (val !== currentTicker) selectTicker(val);
+    addToQuickList(val);
+    searchInput.value = "";
+  });
+
+  document.getElementById("btn-star-ticker").addEventListener("click", () => {
+    if (getSavedQuickList().includes(currentTicker)) removeFromQuickList(currentTicker);
+    else addToQuickList(currentTicker);
+  });
+  updateStarButton();
+
+  document.getElementById("btn-reset-quick").addEventListener("click", () => {
+    if (!confirm("Xóa hết các mã trong Bấm Nhanh?")) return;
+    saveQuickList([]);
+    updateStarButton();
+    loadWatchlist();
+  });
+
+  // Date select changed
+  const dateSelect = document.getElementById("date-selector");
+  dateSelect.addEventListener("change", (e) => {
+    currentDate = e.target.value;
+    loadWatchlist();
+    loadStockDetail(currentTicker);
+  });
+
+  // Tabs switching
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+      
+      btn.classList.add("active");
+      const targetId = btn.getAttribute("data-target");
+      const targetContent = document.getElementById(targetId);
+      if (targetContent) targetContent.classList.add("active");
+    });
+  });
+
+  // AI Re-Analyze Button
+  const btnAi = document.getElementById("btn-trigger-ai");
+  btnAi.addEventListener("click", triggerAiAnalysis);
+
+  // User activity resets idle timer
+  window.addEventListener("click", resetIdleHeartbeat);
+  window.addEventListener("keydown", resetIdleHeartbeat);
+}
+
+// ================= API Loaders =================
+async function loadDates() {
+  try {
+    const res = await fetch("/api/dates");
+    if (res.status === 401) {
+      if (window.IS_STATIC_HOST && window.clearAuthToken) window.clearAuthToken();
+      window.location.href = window.getLoginUrl ? window.getLoginUrl() : (APP_PREFIX ? (APP_PREFIX + "/login") : "/login");
+      return;
+    }
+    const data = await res.json();
+    const select = document.getElementById("date-selector");
+    select.innerHTML = "";
+    
+    data.dates.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d;
+      opt.textContent = `📅 ${d}`;
+      select.appendChild(opt);
+    });
+
+    currentDate = data.default_date || data.dates[0];
+    select.value = currentDate;
+    
+    // Load Watchlist & initial stock
+    loadWatchlist();
+    loadStockDetail(currentTicker);
+  } catch (err) {
+    console.error("Error loading dates:", err);
+  }
+}
+
+async function loadWatchlist() {
+  const seq = ++watchlistLoadSeq;
+  try {
+    const saved = getSavedQuickList();
+    const container = document.getElementById("watchlist-grid");
+    safeSetDisplay("btn-reset-quick", saved.length > 0 ? "inline-block" : "none");
+
+    if (saved.length === 0) {
+      container.innerHTML = `<div class="quick-list-empty">Chưa có mã nào. Mở một mã rồi bấm ☆ Lưu Bấm Nhanh, hoặc gõ mã ở ô tìm kiếm rồi bấm ⭐ Lưu.</div>`;
+      safeSetText("watchlist-count", "0");
+      return;
+    }
+
+    const url = `/api/watchlist?date=${encodeURIComponent(currentDate)}&symbols=${encodeURIComponent(saved.join(","))}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (seq !== watchlistLoadSeq) return;
+    container.innerHTML = "";
+    safeSetText("watchlist-count", String(data.watchlist.length));
+
+    data.watchlist.forEach(item => {
+      const pill = document.createElement("div");
+      pill.className = `stock-pill ${item.symbol === currentTicker ? 'active' : ''}`;
+      pill.setAttribute("data-symbol", item.symbol);
+      pill.addEventListener("click", () => selectTicker(item.symbol));
+
+      let actionClass = "action-pill-hold";
+      if (!item.has_advice) actionClass = "action-pill-pending";
+      else if (item.action.includes("MUA")) actionClass = "action-pill-buy";
+      else if (item.action.includes("BÁN") || item.action.includes("CHỐT LỜI")) actionClass = "action-pill-sell";
+      else if (item.action.includes("CẮT LỖ")) actionClass = "action-pill-stop";
+
+      let changeColor = item.change_pct > 0 ? "var(--color-up)" : (item.change_pct < 0 ? "var(--color-down)" : "var(--color-ref)");
+      let changePrefix = item.change_pct > 0 ? "+" : "";
+
+      pill.innerHTML = `
+        <div class="stock-pill-symbol">${item.symbol}</div>
+        <div style="font-size: 11px; font-weight: 700; color: ${changeColor};">
+          ${item.current_price ? (item.current_price.toLocaleString('vi-VN') + 'đ') : item.exchange}
+        </div>
+        <div class="stock-pill-action ${actionClass}">${item.action}</div>
+      `;
+
+      const holdBtn = document.createElement("button");
+      holdBtn.className = `stock-pill-hold ${item.holding ? "on" : ""}`;
+      holdBtn.title = item.holding ? `Sửa giá vốn và số cổ phiếu ${item.symbol} bạn đang giữ` : `Nhập giá vốn và số cổ phiếu nếu bạn đang giữ ${item.symbol}`;
+      holdBtn.innerHTML = item.holding ? holdingLine(item.holding) : "💼 Nhập giá vốn";
+      holdBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openHoldingDialog(item.symbol, item.holding);
+      });
+      pill.appendChild(holdBtn);
+
+      const removeBtn = document.createElement("button");
+      removeBtn.className = "stock-pill-remove";
+      removeBtn.title = `Bỏ ${item.symbol} khỏi Bấm Nhanh`;
+      removeBtn.textContent = "✕";
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeFromQuickList(item.symbol);
+      });
+      pill.appendChild(removeBtn);
+
+      container.appendChild(pill);
+    });
+  } catch (err) {
+    console.error("Error loading watchlist:", err);
+  }
+}
+
+// ================= Holdings (average buy price + shares, kept on the server) =================
+// The server uses them for the advice (hold / take profit at avg + 2 ATR) and for the sell price alerts.
+function holdingLine(h) {
+  if (!h) return "";
+  const pnl = h.pnl_pct == null ? "" :
+    `<span style="color: ${h.pnl_pct >= 0 ? "var(--color-up)" : "var(--color-down)"};">${h.pnl_pct > 0 ? "+" : ""}${Number(h.pnl_pct).toLocaleString('vi-VN')}%</span>`;
+  return `💼 ${Number(h.shares).toLocaleString('vi-VN')} cp · vốn ${Number(h.avg_price).toLocaleString('vi-VN')}đ ${pnl}`;
+}
+
+// "25.300", "25300" -> 25300; "25,3" or "25.3" -> 25300 (prices are often typed in thousands)
+function parseVnPrice(text) {
+  const s = String(text || "").trim().replace(/\s|đ/gi, "");
+  if (!s) return 0;
+  let v = /^\d{1,3}([.,]\d{3})+$/.test(s) ? Number(s.replace(/[.,]/g, "")) : Number(s.replace(",", "."));
+  if (!isFinite(v) || v <= 0) return NaN;
+  if (v < 1000) v = Math.round(v * 1000);
+  return Math.round(v);
+}
+
+let holdingSymbol = null;
+let holdingsMap = {};
+
+async function loadHoldings() {
+  try {
+    const res = await fetch("/api/holdings");
+    if (res.ok) holdingsMap = (await res.json()).holdings || {};
+  } catch (e) { /* keep the last map */ }
+  updateHoldingButton();
+}
+
+// Header button for the open stock: enter or edit what you hold
+function updateHoldingButton() {
+  const btn = document.getElementById("btn-holding-ticker");
+  if (!btn) return;
+  const h = holdingsMap[currentTicker];
+  btn.classList.toggle("saved", !!h);
+  btn.textContent = h ? `💼 Đang giữ ${Number(h.shares).toLocaleString('vi-VN')} cp · vốn ${Number(h.avg_price).toLocaleString('vi-VN')}đ`
+                      : "💼 Nhập giá vốn";
+  btn.title = h ? `Sửa giá vốn và số cổ phiếu ${currentTicker} bạn đang giữ` : `Bạn đang giữ ${currentTicker}? Nhập giá vốn và số cổ phiếu`;
+}
+
+function openHoldingDialog(symbol, h) {
+  holdingSymbol = symbol;
+  document.getElementById("holding-title").textContent = `💼 ${symbol}: bạn đang giữ bao nhiêu?`;
+  document.getElementById("holding-price").value = h ? Number(h.avg_price).toLocaleString('vi-VN') : "";
+  document.getElementById("holding-shares").value = h ? String(h.shares) : "";
+  const bdEl = document.getElementById("holding-buy-date");
+  if (bdEl) bdEl.value = (h && h.buy_date) ? String(h.buy_date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+  document.getElementById("holding-remove").style.display = h ? "inline-block" : "none";
+  updateHoldingPreview();
+  document.getElementById("holding-dialog").style.display = "block";
+  document.getElementById("holding-price").focus();
+}
+
+function closeHoldingDialog() {
+  document.getElementById("holding-dialog").style.display = "none";
+  holdingSymbol = null;
+}
+
+function updateHoldingPreview() {
+  const price = parseVnPrice(document.getElementById("holding-price").value);
+  const shares = Number(String(document.getElementById("holding-shares").value).replace(/[.,\s]/g, ""));
+  const el = document.getElementById("holding-preview");
+  if (!price || !shares) { el.textContent = ""; return; }
+  el.textContent = isNaN(price) || !isFinite(shares)
+    ? "Giá hoặc số cổ phiếu chưa đúng"
+    : `Giá vốn ${price.toLocaleString('vi-VN')}đ × ${shares.toLocaleString('vi-VN')} cp = ${(price * shares).toLocaleString('vi-VN')}đ`;
+}
+
+async function saveHolding(remove) {
+  const sym = holdingSymbol;
+  if (!sym) return;
+  let price = 0, shares = 0;
+  if (!remove) {
+    price = parseVnPrice(document.getElementById("holding-price").value);
+    shares = Number(String(document.getElementById("holding-shares").value).replace(/[.,\s]/g, ""));
+    if (!price || isNaN(price) || !Number.isInteger(shares) || shares <= 0) {
+      showToast("Nhập giá vốn (ví dụ 25.300) và số cổ phiếu (ví dụ 1000)");
+      return;
+    }
+  }
+  try {
+    const bdEl = document.getElementById("holding-buy-date");
+    const buyDate = (!remove && bdEl && bdEl.value) ? bdEl.value.trim() : null;
+    const res = await fetch(`/api/holdings/${encodeURIComponent(sym)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avg_price: price, shares: shares, buy_date: buyDate })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
+    closeHoldingDialog();
+    await loadHoldings();
+    showToast(remove ? `Đã bỏ ${sym} khỏi danh sách đang giữ` : `💼 Đã lưu ${sym}. Lời khuyên sẽ được làm lại theo giá vốn của bạn.`);
+    loadWatchlist();
+    loadAlerts();
+    if (sym === currentTicker) loadStockDetail(sym);
+  } catch (err) {
+    showToast(`Chưa lưu được: ${err.message}`);
+  }
+}
+
+function initHoldingDialog() {
+  document.getElementById("btn-holding-ticker").addEventListener("click", () => openHoldingDialog(currentTicker, holdingsMap[currentTicker]));
+  loadHoldings();
+  document.getElementById("holding-save").addEventListener("click", () => saveHolding(false));
+  document.getElementById("holding-remove").addEventListener("click", () => saveHolding(true));
+  document.getElementById("holding-cancel").addEventListener("click", closeHoldingDialog);
+  ["holding-price", "holding-shares"].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener("input", updateHoldingPreview);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") saveHolding(false); if (e.key === "Escape") closeHoldingDialog(); });
+  });
+}
+
+function selectTicker(symbol) {
+  closeJobStream();
+  currentTicker = symbol.toUpperCase();
+  document.querySelectorAll(".stock-pill").forEach(p => {
+    p.classList.toggle("active", p.getAttribute("data-symbol") === currentTicker);
+  });
+  safeSetText("header-ticker", currentTicker);
+  safeSetText("header-price-change", "Đang tải...");
+  updateStarButton();
+  loadStockDetail(currentTicker);
+}
+
+async function loadStockDetail(ticker, forceRefresh = false, autoTrigger = true) {
+  const seq = ++stockLoadSeq;
+  if (stockAbortCtrl) {
+    try { stockAbortCtrl.abort(); } catch (e) {}
+  }
+  const ctrl = new AbortController();
+  stockAbortCtrl = ctrl;
+  showLoadingState();
+  try {
+    const url = `/api/stock/${encodeURIComponent(ticker)}?date=${encodeURIComponent(currentDate)}&force_refresh=${forceRefresh}&auto_trigger=${autoTrigger}`;
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) {
+      throw new Error(`HTTP Error: ${res.status}`);
+    }
+    const data = await res.json();
+    if (seq !== stockLoadSeq) return;
+    currentStockData = data;
+    renderStockDetail(data);
+    renderPlotlyChart(data);
+
+    if (data.needs_ai && data.job_id) {
+      showToast(`🤖 Đã kích hoạt Antigravity AI Agent phân tích chuyên sâu cho mã ${ticker}...`);
+      subscribeToJobTrigger(data.job_id, ticker);
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    if (seq !== stockLoadSeq) return;
+    console.error("Error loading stock detail:", err);
+    showToast(`Lỗi tải dữ liệu cho mã ${ticker}: ${err.message}`);
+    finishAnalyzingState();
+  }
+}
+
+function showLoadingState() {
+  const btn = document.getElementById("btn-trigger-ai");
+  if (btn) btn.disabled = true;
+  const txt = document.getElementById("btn-trigger-ai-text");
+  if (txt) txt.textContent = "Đang tải dữ liệu...";
+}
+
+// ================= Render Views =================
+function renderStockDetail(data) {
+  if (!data || !data.metadata) {
+    console.warn("Invalid stock data passed to renderStockDetail:", data);
+    return;
+  }
+  const meta = data.metadata || {};
+  const analysis = data.analysis || {};
+  const adv = data.advice;
+  const hasAuthenticAdvice = Boolean(adv && adv.action && !data.needs_ai);
+
+  // 1. Stock Header (Hard Facts: Current Price, Reference Price, Ceiling, Floor, Timestamp)
+  safeSetText("header-ticker", meta.symbol || "--");
+  safeSetText("header-exchange", meta.exchange ? `Sàn ${meta.exchange}` : "--");
+  safeSetText("header-timestamp", `Cập nhật: ${meta.current_timestamp || '--'}`);
+
+  const currentPrice = Number(meta.current_price) || 0;
+  const refPrice = Number(meta.reference_price) || 0;
+  const priceChange = currentPrice - refPrice;
+  const pctChange = refPrice > 0 ? ((priceChange / refPrice) * 100) : 0;
+
+  const bigPriceEl = document.getElementById("header-current-price");
+  const changeSubEl = document.getElementById("header-price-change");
+
+  if (bigPriceEl) {
+    bigPriceEl.textContent = `${currentPrice.toLocaleString('vi-VN')} VNĐ`;
+  }
+  let sign = priceChange > 0 ? "+" : "";
+  if (changeSubEl) {
+    changeSubEl.textContent = `${sign}${priceChange.toLocaleString('vi-VN')} (${sign}${pctChange.toFixed(2)}%)`;
+  }
+
+  let changeColor = "var(--color-ref)";
+  if (priceChange > 0) changeColor = "var(--color-up)";
+  else if (priceChange < 0) changeColor = "var(--color-down)";
+
+  if (bigPriceEl) bigPriceEl.style.color = changeColor;
+  if (changeSubEl) changeSubEl.style.color = changeColor;
+
+  safeSetText("header-ceiling-price", meta.ceiling_price ? meta.ceiling_price.toLocaleString('vi-VN') : "--");
+  safeSetText("header-ref-price", meta.reference_price ? meta.reference_price.toLocaleString('vi-VN') : "--");
+  safeSetText("header-floor-price", meta.floor_price ? meta.floor_price.toLocaleString('vi-VN') : "--");
+  // Round away float noise like 7.000000000000001 (also covers older cached values)
+  const limitPct = Number((meta.limit_pct || 7).toFixed(2));
+  safeSetText("header-ceiling-label", `TRẦN (+${limitPct}%)`);
+  safeSetText("header-floor-label", `SÀN (-${limitPct}%)`);
+
+  // 2. Action Card Control
+  if (!hasAuthenticAdvice) {
+    safeSetDisplay("card-ai-waiting", "block");
+    safeSetDisplay("card-advice-content", "none");
+    safeSetText("waiting-status-text", "⏳ Đang tính khuyến nghị...");
+  } else {
+    safeSetDisplay("card-ai-waiting", "none");
+    safeSetDisplay("card-advice-content", "block");
+
+    const actionStr = String(adv.action || "QUAN SÁT").toUpperCase();
+    const badgeEl = document.getElementById("card-action-badge");
+    if (badgeEl) {
+      badgeEl.textContent = `KHUYẾN NGHỊ: ${actionStr}`;
+      badgeEl.className = "action-badge";
+      if (actionStr.includes("MUA")) badgeEl.classList.add("badge-buy");
+      else if (actionStr.includes("BÁN") || actionStr.includes("CHỐT LỜI")) badgeEl.classList.add("badge-sell");
+      else if (actionStr.includes("CẮT LỖ")) badgeEl.classList.add("badge-stop");
+      else badgeEl.classList.add("badge-hold");
+    }
+
+    const coded = adv.source === "Ma_Kiem_Chung_V11";
+    const setupText = coded ? "" : (adv.setup_type && adv.setup_type !== "NONE" ? `⚡ ${adv.setup_type}` : "");
+    safeSetText("card-setup-badge", setupText);
+    safeSetDisplay("card-setup-badge", setupText ? "" : "none");
+    safeSetText("card-pos-badge", `💼 TỶ TRỌNG: ${adv.recommended_position_pct ?? 0}%`);
+    safeSetText("card-conviction-badge", adv.score_label_vi ? `🎯 ${adv.score_label_vi}` : `🎯 ${adv.action_conviction_score ?? 85}%`);
+
+    const fc = adv.price_forecast || null;
+
+    // KPIs
+    const buyMin = Number(adv.buy_zone_min) || 0;
+    const buyMax = Number(adv.buy_zone_max) || 0;
+    const sellMin = Number(adv.sell_target_min) || 0;
+    const sellMax = Number(adv.sell_target_max) || 0;
+    const stopLoss = Number(adv.stop_loss_price) || 0;
+    const holdDays = Number(adv.expected_holding_days) || 0;
+
+    const plain = v => Number(v).toLocaleString('vi-VN');
+    const ords = Array.isArray(adv.orders) ? adv.orders : [];
+    const sells = Array.isArray(adv.sells) ? adv.sells : [];
+    const lines = (xs, key) => xs.map(o => `Lệnh ${Number(o.n)}: ${plain(o[key])}`).join("<br>");
+    const buyEl = document.getElementById("kpi-buy-zone");
+    const sellEl = document.getElementById("kpi-sell-target");
+    if (buyEl) buyEl.innerHTML = ords.length > 1 ? lines(ords, "buy") : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : "Chờ điểm mua");
+    if (sellEl) sellEl.innerHTML = sells.length > 1 ? sells.map(x => `${plain(x.sell)} (mua ${plain(x.buy)})`).join("<br>")
+      : ords.length > 1 && !sells.length ? lines(ords, "sell")
+      : escapeHtml(sellMin > 0 ? fmtRange(sellMin, sellMax, plain) : "Theo dõi cản");
+    safeSetText("kpi-stop-loss", stopLoss > 0 ? `Thủng ${stopLoss.toLocaleString('vi-VN')}` : `Bán sau ${holdDays || 20} phiên`);
+    safeSetText("kpi-holding-days", `~${holdDays || 5} phiên`);
+
+    // Situational Price Forecast Strip
+    const fcEl = document.getElementById("card-forecast-strip");
+    if (fcEl) {
+      if (fc && fc.situational) {
+        const pills = [];
+        if (fc.expected_floor_5d) pills.push(`<span class="fc-pill fc-floor">📉 Đáy 5p: <b>${plain(fc.expected_floor_5d)}đ</b></span>`);
+        if (fc.expected_ceil_20d) pills.push(`<span class="fc-pill fc-ceil">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
+        if (fc.next_day_low && fc.next_day_high) {
+          pills.push(`<span class="fc-pill fc-day1">⏱️ Phiên tới: <b>${plain(fc.next_day_low)} – ${plain(fc.next_day_high)}đ</b></span>`);
+        }
+        if (fc.dynamic_sell && fc.dynamic_sell.sell_price) {
+          const stg = fc.dynamic_sell.stage === "T+2" ? "T+2" : "T+0";
+          pills.push(`<span class="fc-pill fc-dyn">🔄 Bán động (${stg}): <b>${plain(fc.dynamic_sell.sell_price)}đ</b></span>`);
+        }
+        const noteHtml = fc.market_note_vi ? `<div class="fc-note">🌍 ${escapeHtml(fc.market_note_vi)}</div>` : "";
+        fcEl.innerHTML = `<div class="fc-pills">${pills.join("")}</div>${noteHtml}`;
+        fcEl.style.display = pills.length || noteHtml ? "block" : "none";
+      } else {
+        fcEl.style.display = "none";
+      }
+    }
+
+    // Summary Banner
+    const tSafe = coded ? (adv.recommended_position_pct ?? 0) > 0 : (adv.t_plus_2_5_safe ?? true);
+    const tBanner = document.getElementById("card-t25-banner");
+    const summaryText = (adv.cycle_summary_vi || "").trim();
+    if (tBanner) {
+      if (summaryText) {
+        tBanner.style.display = "";
+        tBanner.className = `t25-banner ${tSafe ? 't25-safe' : 't25-danger'}`;
+        tBanner.innerHTML = `
+          <span style="font-weight: 800; color: ${tSafe ? 'var(--color-up)' : 'var(--color-down)'};">
+            ${coded ? '📌 TÓM TẮT' : (tSafe ? '✓ T+2.5 AN TOÀN' : '⚠️ RỦI RO T+2.5')}:
+          </span>
+          <span>${escapeHtml(summaryText)}</span>
+        `;
+      } else {
+        tBanner.style.display = "none";
+      }
+    }
+
+    // Action Bullets (skip duplicate "Vì sao:" bullet and strip legacy 2020-2024 backtest boilerplate)
+    const bulletsContainer = document.getElementById("card-bullets-container");
+    if (bulletsContainer) {
+      bulletsContainer.innerHTML = "";
+      const rawBullets = (adv.advice_bullets_vi || []).filter((b, idx) => {
+        if (idx === 0 && summaryText && /^Vì sao:/i.test(String(b || "").trim())) return false;
+        return Boolean(String(b || "").trim());
+      });
+      rawBullets.forEach(b => {
+        const clean = String(b)
+          .replace(/\s*Kiểm chứng 2020-2024[^.]*\./g, "")
+          .replace(/\s*Với các mã ngoài danh sách, cách đặt lệnh này gần như không có lãi[^.]*\./g, "")
+          .trim();
+        if (!clean) return;
+        const item = document.createElement("div");
+        item.className = "bullet-item";
+        item.textContent = `• ${clean}`;
+        bulletsContainer.appendChild(item);
+      });
+    }
+  }
+
+  // AI Button State Control
+  const btnAi = document.getElementById("btn-trigger-ai");
+  const txtAi = document.getElementById("btn-trigger-ai-text");
+  if (!hasAuthenticAdvice) {
+    if (btnAi) btnAi.disabled = true;
+    if (txtAi) txtAi.textContent = "⏳ Đang tính khuyến nghị...";
+  } else {
+    if (btnAi) btnAi.disabled = false;
+    if (txtAi) txtAi.textContent = `🔄 Tính Lại Khuyến Nghị (${data.date})`;
+  }
+
+  // 3. Render Table Tabs (Hard Facts: Turning Points, S/R Zones, Limits)
+  renderTables(analysis);
+}
+
+// ================= Plotly Interactive Chart =================
+function renderPlotlyChart(data) {
+  if (typeof Plotly === 'undefined') {
+    console.warn("Plotly not loaded yet");
+    return;
+  }
+  const candles = data.candles || [];
+  const analysis = data.analysis || {};
+  const adv = data.advice || {};
+
+  const dates = candles.map(c => c.time);
+  const opens = candles.map(c => c.open);
+  const highs = candles.map(c => c.high);
+  const lows = candles.map(c => c.low);
+  const closes = candles.map(c => c.close);
+  const volumes = candles.map(c => c.volume);
+  const volColors = closes.map((c, i) => c >= opens[i] ? "#22c55e" : "#ef4444");
+
+  // Candlestick trace
+  const candleTrace = {
+    x: dates,
+    open: opens,
+    high: highs,
+    low: lows,
+    close: closes,
+    name: "Nến Giá",
+    type: "candlestick",
+    xaxis: "x",
+    yaxis: "y",
+    increasing: { line: { color: "#22c55e", width: 1 }, fillcolor: "#22c55e" },
+    decreasing: { line: { color: "#ef4444", width: 1 }, fillcolor: "#ef4444" }
+  };
+
+  // Volume trace
+  const volTrace = {
+    x: dates,
+    y: volumes,
+    name: "Khối Lượng",
+    type: "bar",
+    xaxis: "x",
+    yaxis: "y2",
+    marker: { color: volColors, opacity: 0.7 }
+  };
+
+  const traces = [candleTrace, volTrace];
+
+  // Peaks markers
+  const peaks = (analysis.regional_extrema || []).filter(e => e.type === "REGIONAL_PEAK");
+  if (peaks.length > 0) {
+    traces.push({
+      x: peaks.map(p => p.timestamp.split(" ")[0]),
+      y: peaks.map(p => p.price),
+      mode: "markers+text",
+      name: "Đỉnh Ngắn Hạn",
+      xaxis: "x",
+      yaxis: "y",
+      marker: { symbol: "triangle-down", size: 13, color: "#ef4444", line: { width: 1, color: "#ffffff" } },
+      text: peaks.map(p => `${p.price.toLocaleString('vi-VN')}`),
+      textposition: "top center",
+      textfont: { color: "#ef4444", size: 11, family: "Arial Black" }
+    });
+  }
+
+  // Floors markers
+  const floors = (analysis.regional_extrema || []).filter(e => e.type === "REGIONAL_FLOOR");
+  if (floors.length > 0) {
+    traces.push({
+      x: floors.map(f => f.timestamp.split(" ")[0]),
+      y: floors.map(f => f.price),
+      mode: "markers+text",
+      name: "Đáy Ngắn Hạn",
+      xaxis: "x",
+      yaxis: "y",
+      marker: { symbol: "triangle-up", size: 13, color: "#22c55e", line: { width: 1, color: "#ffffff" } },
+      text: floors.map(f => `${f.price.toLocaleString('vi-VN')}`),
+      textposition: "bottom center",
+      textfont: { color: "#22c55e", size: 11, family: "Arial Black" }
+    });
+  }
+
+  // Ceiling Limit Hits
+  const ceilHits = (analysis.ceiling_floor_hits || []).filter(c => c.event === "CEILING_HIT");
+  if (ceilHits.length > 0) {
+    traces.push({
+      x: ceilHits.map(c => c.timestamp),
+      y: ceilHits.map(c => c.close),
+      mode: "markers",
+      name: "Chạm Trần",
+      xaxis: "x",
+      yaxis: "y",
+      marker: { symbol: "star", size: 12, color: "#d946ef" }
+    });
+  }
+
+  // Layout with Buy/Sell Shaded Bands
+  const shapes = [];
+  const annotations = [];
+
+  const buyMin = adv.buy_zone_min || 0;
+  const buyMax = adv.buy_zone_max || 0;
+  const sellMin = adv.sell_target_min || 0;
+  const sellMax = adv.sell_target_max || 0;
+  const stopLoss = adv.stop_loss_price || 0;
+
+  if (buyMin > 0 && buyMax >= buyMin) {
+    shapes.push({
+      type: "rect",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: buyMin,
+      y1: buyMax,
+      fillcolor: "rgba(34, 197, 94, 0.15)",
+      line: { color: "#22c55e", width: 1, dash: "dash" }
+    });
+    annotations.push({
+      xref: "paper",
+      yref: "y",
+      x: 0.02,
+      y: buyMax,
+      text: "Vùng Mua Gom",
+      showarrow: false,
+      font: { color: "#22c55e", size: 12, weight: 700 }
+    });
+  }
+
+  if (sellMin > 0 && sellMax >= sellMin) {
+    shapes.push({
+      type: "rect",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: sellMin,
+      y1: sellMax,
+      fillcolor: "rgba(217, 70, 239, 0.15)",
+      line: { color: "#d946ef", width: 1, dash: "dash" }
+    });
+    annotations.push({
+      xref: "paper",
+      yref: "y",
+      x: 0.02,
+      y: sellMax,
+      text: "Vùng Chốt Lời",
+      showarrow: false,
+      font: { color: "#d946ef", size: 12, weight: 700 }
+    });
+  }
+
+  if (stopLoss > 0) {
+    shapes.push({
+      type: "line",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: stopLoss,
+      y1: stopLoss,
+      line: { color: "#ef4444", width: 1.5, dash: "dot" }
+    });
+    annotations.push({
+      xref: "paper",
+      yref: "y",
+      x: 0.02,
+      y: stopLoss,
+      text: `Cắt Lỗ: ${stopLoss.toLocaleString('vi-VN')}`,
+      showarrow: false,
+      font: { color: "#ef4444", size: 11 }
+    });
+  }
+
+  const layout = {
+    dragmode: "zoom",
+    margin: { l: 40, r: 40, t: 30, b: 30 },
+    showlegend: true,
+    legend: { orientation: "h", y: 1.05, x: 1, xanchor: "right" },
+    paper_bgcolor: "#182030",
+    plot_bgcolor: "#121824",
+    grid: { rows: 2, columns: 1, pattern: "independent", roworder: "top to bottom" },
+    xaxis: {
+      rangeslider: { visible: false },
+      type: "category",
+      color: "#94a3b8",
+      gridcolor: "#1e293b"
+    },
+    yaxis: {
+      domain: [0.25, 1],
+      color: "#94a3b8",
+      gridcolor: "#1e293b",
+      title: "Giá (VNĐ)"
+    },
+    yaxis2: {
+      domain: [0, 0.20],
+      color: "#94a3b8",
+      gridcolor: "#1e293b",
+      title: "Khối Lượng"
+    },
+    shapes: shapes,
+    annotations: annotations
+  };
+
+  Plotly.react("plotly-stock-chart", traces, layout, { responsive: true, displayModeBar: false });
+}
+
+// ================= Tables Render =================
+function renderTables(analysis) {
+  if (!analysis) return;
+
+  // Tab 1: Extrema
+  const extBody = document.getElementById("extrema-table-body");
+  if (extBody) {
+    extBody.innerHTML = "";
+    (analysis.regional_extrema || []).forEach(e => {
+      const tr = document.createElement("tr");
+      const isPeak = e.type === "REGIONAL_PEAK";
+      const p = Number(e.price) || 0;
+      tr.innerHTML = `
+        <td>${e.timestamp || '--'}</td>
+        <td style="color: ${isPeak ? 'var(--color-down)' : 'var(--color-up)'}; font-weight: 700;">${e.type_vi || e.type || '--'}</td>
+        <td><b>${p.toLocaleString('vi-VN')}</b></td>
+        <td>${e.delta_bars ?? '--'} phiên</td>
+        <td>${e.delta_calendar_days ?? '--'} ngày</td>
+        <td style="color: ${(e.delta_pct || 0) >= 0 ? 'var(--color-up)' : 'var(--color-down)'};">${(e.delta_pct || 0) > 0 ? '+' : ''}${e.delta_pct ?? 0}%</td>
+        <td>${e.vol_ratio ?? 1}x</td>
+      `;
+      extBody.appendChild(tr);
+    });
+  }
+
+  // Cycle stats
+  const cs = analysis.cycle_stats || {};
+  const upBars = Number(cs.avg_upswing_bars) || 0;
+  const upDays = Number(cs.avg_upswing_days) || 0;
+  const pullBars = Number(cs.avg_pullback_bars) || 0;
+  const pullDays = Number(cs.avg_pullback_days) || 0;
+  safeSetText("stat-avg-up", `${upBars.toFixed(1)} phiên (~${upDays.toFixed(0)} ngày)`);
+  safeSetText("stat-avg-pull", `${pullBars.toFixed(1)} phiên (~${pullDays.toFixed(0)} ngày)`);
+  safeSetText("stat-bars-ext", `${analysis.bars_since_last_extrema || 0} phiên`);
+
+  // Tab 2: S/R
+  const supBody = document.getElementById("support-table-body");
+  if (supBody) {
+    supBody.innerHTML = "";
+    (analysis.support_zones || []).forEach(z => {
+      const tr = document.createElement("tr");
+      const zMin = Number(z.zone_min) || 0;
+      const zMax = Number(z.zone_max) || 0;
+      const zMid = Number(z.zone_mid) || 0;
+      tr.innerHTML = `
+        <td>${zMin.toLocaleString('vi-VN')}</td>
+        <td>${zMax.toLocaleString('vi-VN')}</td>
+        <td><b>${zMid.toLocaleString('vi-VN')}</b></td>
+        <td><span style="color: var(--color-up); font-weight: 800;">${z.touches ?? 1} lần</span></td>
+      `;
+      supBody.appendChild(tr);
+    });
+  }
+
+  const resBody = document.getElementById("resistance-table-body");
+  if (resBody) {
+    resBody.innerHTML = "";
+    (analysis.resistance_zones || []).forEach(z => {
+      const tr = document.createElement("tr");
+      const zMin = Number(z.zone_min) || 0;
+      const zMax = Number(z.zone_max) || 0;
+      const zMid = Number(z.zone_mid) || 0;
+      tr.innerHTML = `
+        <td>${zMin.toLocaleString('vi-VN')}</td>
+        <td>${zMax.toLocaleString('vi-VN')}</td>
+        <td><b>${zMid.toLocaleString('vi-VN')}</b></td>
+        <td><span style="color: var(--color-ceiling); font-weight: 800;">${z.touches ?? 1} lần</span></td>
+      `;
+      resBody.appendChild(tr);
+    });
+  }
+
+  // Tab 3: Limits
+  const limBody = document.getElementById("limits-table-body");
+  if (limBody) {
+    limBody.innerHTML = "";
+    (analysis.ceiling_floor_hits || []).forEach(h => {
+      const tr = document.createElement("tr");
+      const c = Number(h.close) || 0;
+      tr.innerHTML = `
+        <td>${h.timestamp || '--'}</td>
+        <td style="color: ${h.event === 'CEILING_HIT' ? 'var(--color-ceiling)' : 'var(--color-floor)'}; font-weight: 700;">${h.event_vi || h.event || '--'}</td>
+        <td><b>${c.toLocaleString('vi-VN')}</b></td>
+        <td>${h.vol_ratio ?? 1}x</td>
+        <td>${h.closed_at_limit ? 'Có' : 'Không'}</td>
+      `;
+      limBody.appendChild(tr);
+    });
+  }
+}
+
+// ================= Trigger AI Analysis & Non-Blocking Polling =================
+let currentEventSource = null;
+
+async function triggerAiAnalysis() {
+  const btn = document.getElementById("btn-trigger-ai");
+  if (btn) btn.disabled = true;
+  safeSetText("btn-trigger-ai-text", "⏳ Đang tính lại...");
+
+  safeSetDisplay("card-ai-waiting", "block");
+  safeSetDisplay("card-advice-content", "none");
+  safeSetText("waiting-status-text", "⏳ Đang tính lại khuyến nghị...");
+
+  try {
+    const res = await fetch(`/api/analyze/${encodeURIComponent(currentTicker)}?date=${encodeURIComponent(currentDate)}`, {
+      method: "POST"
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.message || "Failed to trigger AI");
+    }
+
+    showToast(`🔄 Đang tính lại khuyến nghị cho mã ${currentTicker}...`);
+    subscribeToJobTrigger(data.job_id, currentTicker);
+  } catch (err) {
+    console.error("AI trigger error:", err);
+    showToast(`Lỗi kích hoạt AI: ${err.message}`);
+    finishAnalyzingState();
+  }
+}
+
+function closeJobStream() {
+  if (currentEventSource) {
+    currentEventSource.close();
+    currentEventSource = null;
+  }
+}
+
+// No polling: the server pushes 'complete' over SSE the moment Antigravity writes
+// output_<ticker>.json, and only then does the page fetch the new advice.
+function subscribeToJobTrigger(jobId, ticker) {
+  closeJobStream();
+
+  const source = window.openApiEventSource
+    ? window.openApiEventSource(`/api/events/${encodeURIComponent(jobId)}`)
+    : new EventSource(`${APP_PREFIX}/api/events/${encodeURIComponent(jobId)}`);
+  currentEventSource = source;
+
+  const readEvent = (e) => {
+    try { return JSON.parse(e.data); } catch (err) { return {}; }
+  };
+
+  source.addEventListener("progress", (e) => {
+    const data = readEvent(e);
+    if (data.message) {
+      safeSetText("waiting-status-text", `⏳ ${data.message}`);
+      safeSetText("placeholder-status-text", `⏳ ${data.message}`);
+      safeSetText("btn-trigger-ai-text", `⏳ ${data.message}`);
+    }
+  });
+
+  source.addEventListener("complete", (e) => {
+    const data = readEvent(e);
+    closeJobStream();
+    showToast(`✅ Đã có khuyến nghị cho ${data.ticker || ticker}!`);
+    finishAnalyzingState();
+    // The page is still on this stock: fetch the fresh AI advice now
+    if ((data.ticker || ticker) === currentTicker) {
+      loadStockDetail(currentTicker, false, false);
+    }
+    loadWatchlist();
+  });
+
+  source.addEventListener("failed", (e) => {
+    const data = readEvent(e);
+    closeJobStream();
+    showToast(`⚠️ ${data.message || 'Lỗi phân tích AI'}`);
+    finishAnalyzingState();
+    safeSetText("waiting-status-text", `⚠️ Phân tích gián đoạn: ${data.message || 'Lỗi kết nối'}`);
+  });
+
+  source.onerror = () => {
+    // EventSource reconnects by itself after a network blip; CLOSED means the
+    // server refused the stream (e.g. job lost after a server restart).
+    if (source.readyState === EventSource.CLOSED && currentEventSource === source) {
+      currentEventSource = null;
+      finishAnalyzingState();
+      safeSetText("waiting-status-text", "⚠️ Mất kết nối với máy chủ. Bạn có thể bấm 'Nhờ AI Phân Tích Lại'.");
+    }
+  };
+}
+
+function finishAnalyzingState() {
+  closeJobStream();
+  const btn = document.getElementById("btn-trigger-ai");
+  if (btn) btn.disabled = false;
+  safeSetText("btn-trigger-ai-text", `🔄 Tính Lại Khuyến Nghị (${currentDate})`);
+  safeSetText("waiting-status-text", "✓ Hoàn thành!");
+}
+
+// ================= Idle Heartbeat =================
+function startIdleWatchdog() {
+  updateIdleDisplay();
+  idleInterval = setInterval(() => {
+    if (idleSecondsLeft > 0) {
+      idleSecondsLeft -= 1;
+      updateIdleDisplay();
+    }
+  }, 1000);
+}
+
+function updateIdleDisplay() {
+  const mins = Math.floor(idleSecondsLeft / 60);
+  const secs = idleSecondsLeft % 60;
+  const pad = (n) => n < 10 ? '0' + n : n;
+  const el = document.getElementById("idle-countdown");
+  if (el) el.textContent = `${pad(mins)}:${pad(secs)}`;
+}
+
+let lastResetTime = 0;
+function resetIdleHeartbeat() {
+  const now = Date.now();
+  if (now - lastResetTime > 5000) {
+    lastResetTime = now;
+    idleSecondsLeft = 900;
+    fetch("/api/sentinel/heartbeat", { method: "POST" }).catch(() => {});
+  }
+}
+
+function showToast(msg) {
+  const toast = document.getElementById("app-toast");
+  toast.textContent = msg;
+  toast.style.display = "block";
+  setTimeout(() => {
+    toast.style.display = "none";
+  }, 4000);
+}
+
+// ================= Ranking View ("Gợi Ý Mã Nên Mua") =================
+// The server filters stocks by rules, then sends ONE prompt to Antigravity (one subagent
+// per candidate). Progress and completion arrive over SSE, like the single-stock view.
+const INVEST_AMOUNT_KEY = "vnstock_invest_amount_v1";
+let rankingDate = "";
+let rankingData = null;
+let rankingEventSource = null;
+let rankingViewLoaded = false;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function fmtVnd(v) {
+  const n = Number(v) || 0;
+  return `${Math.round(n).toLocaleString('vi-VN')}đ`;
+}
+
+// "a – b", or one price when both ends are the same (the tested order has one buy and one sell price)
+function fmtRange(a, b, fmt = fmtVnd) {
+  return Number(a) === Number(b) ? fmt(a) : `${fmt(a)} – ${fmt(b)}`;
+}
+
+function getInvestAmount() {
+  const el = document.getElementById("invest-amount");
+  return el ? (Number(String(el.value).replace(/\D/g, "")) || 0) : 0;
+}
+
+function initRankingView() {
+  document.querySelectorAll(".view-btn").forEach(btn => {
+    btn.addEventListener("click", () => showView(btn.getAttribute("data-view")));
+  });
+
+  document.getElementById("btn-run-ranking").addEventListener("click", runRanking);
+  document.getElementById("ranking-focus").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-focus-ticker]");
+    if (b) openStockFromRanking(b.dataset.focusTicker, b.dataset.focusDate);
+  });
+  setInterval(() => {   // reads the server's last prices only, no vnstock call
+    if (document.getElementById("view-ranking").style.display !== "none") loadFocus();
+  }, 60000);
+  setInterval(async () => {   // live price for the open stock during the session (9:00-15:00 VN)
+    const h = new Date().getHours(), d = new Date().getDay();
+    if (d === 0 || d === 6 || h < 9 || h >= 15 || document.hidden) return;
+    if (document.getElementById("view-stock").style.display !== "none") await loadStockDetail(currentTicker, true, false);
+    loadWatchlist();   // after the stock, so both read prices from the same minute
+  }, 60000);
+
+  document.getElementById("ranking-date-selector").addEventListener("change", (e) => {
+    rankingDate = e.target.value;
+    loadRanking();
+  });
+
+  const amountEl = document.getElementById("invest-amount");
+  try {
+    const saved = Number(localStorage.getItem(INVEST_AMOUNT_KEY)) || 0;
+    if (saved > 0) amountEl.value = saved.toLocaleString('vi-VN');
+  } catch (err) { /* storage blocked: start empty */ }
+  amountEl.addEventListener("input", () => {
+    const n = getInvestAmount();
+    amountEl.value = n > 0 ? n.toLocaleString('vi-VN') : "";
+    try { localStorage.setItem(INVEST_AMOUNT_KEY, String(n)); } catch (err) { /* ignore */ }
+    if (rankingData) renderRankingList(rankingData);
+    loadFocus();
+  });
+}
+
+// ---- "Sắp tới giá mua": open buy orders, closest to the buy price first (no vnstock call) ----
+async function loadFocus() {
+  try {
+    const res = await fetch("/api/focus");
+    if (res.ok) renderFocus(await res.json());
+  } catch (err) { /* keep what is shown */ }
+}
+
+function vnPct(v) {
+  return Math.abs(v).toFixed(1).replace(".", ",");
+}
+
+function renderFocus(data) {
+  const box = document.getElementById("ranking-focus");
+  if (!box) return;
+  const items = data.items || [];
+  const amount = getInvestAmount();
+  const priceNote = data.checked_at
+    ? `Cập nhật ${escapeHtml(data.checked_at.slice(11))}`
+    : (data.market_open ? "Đang cập nhật giá..." : "Ngoài giờ GD");
+  let html = `<div class="focus-title">🎯 Sắp tới giá mua <span class="focus-note" style="font-weight:500; font-size:12px; margin-left:8px;">(${priceNote})</span></div>`;
+  if (!items.length) {
+    html += `<div class="focus-empty">Chưa có lệnh mua chờ. Bấm <b>🔍 Quét &amp; Xếp Hạng Hôm Nay</b> để tạo danh sách.</div>`;
+    box.innerHTML = html;
+    box.style.display = "block";
+    return;
+  }
+  html += `<div class="focus-list">`;
+  items.forEach(w => {
+    const has = w.gap_pct !== undefined && w.gap_pct !== null;
+    const chip = !has ? ["far", "Chưa có giá"]
+      : w.status === "hit" ? ["hit", "Đã chạm giá mua"]
+      : w.status === "near" ? ["near", "Rất gần"] : ["far", "Còn xa"];
+    const close = has ? Math.max(4, Math.min(100, 100 - Math.max(0, w.gap_pct) * 8)) : 0;
+    const gapText = !has ? "" : w.status === "hit"
+      ? `đã chạm giá mua`
+      : `cách <b>${vnPct(w.gap_pct)}%</b>`;
+    const odds = !has || w.status === "hit" ? "" :
+      `<span class="rank-level">Khớp ~<b>1/${w.fill_one_in}</b></span>`;
+    const place = !(Number(w.floor) > 0) ? "" : w.placeable
+      ? `<span class="rank-level place-ok">✅ Đặt được LO</span>`
+      : `<span class="rank-level place-wait">⏸ Chưa đặt được (sàn ${fmtVnd(w.floor)})</span>`;
+    let money = "";
+    const pct = Number(w.position_pct) || 0;
+    if (pct > 0 && amount > 0) {
+      const m = amount * pct / 100;
+      const shares = Math.floor(m / w.buy / 100) * 100;
+      money = `<span class="rank-level">${pct}% ≈ <b>${fmtVnd(m)}</b>${shares > 0 ? ` (~${shares.toLocaleString('vi-VN')} cp)` : ""}</span>`;
+    }
+    html += `
+      <div class="focus-item focus-${chip[0]}">
+        <div class="focus-head">
+          <button class="focus-ticker" data-focus-ticker="${escapeHtml(w.ticker)}" data-focus-date="${escapeHtml(w.advice_date)}" title="Xem chi tiết ${escapeHtml(w.ticker)}">${escapeHtml(w.ticker)} →</button>
+          ${w.order_no ? `<span class="focus-order">Lệnh ${Number(w.order_no)}</span>` : ""}
+          <span class="focus-chip ${chip[0]}">${chip[1]}</span>
+          <span class="focus-gap">${has ? `Giá <b>${fmtVnd(w.price)}</b> • ` : ""}${gapText}</span>
+        </div>
+        ${has ? `<div class="focus-track"><div class="focus-fill" style="width:${close}%"></div></div>` : ""}
+        <div class="rank-levels focus-levels">
+          <span class="rank-level">🎯 Mua <b style="color:var(--color-up)">${fmtVnd(w.buy)}</b> (${w.sessions_left}p)</span>
+          ${place}
+          ${Number(w.sell) > 0 ? `<span class="rank-level">🚀 Bán <b style="color:var(--color-ceiling)">${fmtVnd(w.sell)}</b></span>` : ""}
+          ${odds}${money}
+        </div>
+      </div>`;
+  });
+  html += `</div>`;
+  box.innerHTML = html;
+  box.style.display = "block";
+}
+
+function showView(viewId) {
+  document.querySelectorAll(".view-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-view") === viewId));
+  document.querySelectorAll(".view-panel").forEach(p => {
+    p.style.display = p.id === viewId ? "" : "none";
+  });
+  if (viewId === "view-ranking") loadFocus();
+  if (viewId === "view-ranking" && !rankingViewLoaded) {
+    rankingViewLoaded = true;
+    loadRankingDates();
+  }
+  if (viewId === "view-news") {
+    loadNews();
+  }
+  if (viewId === "view-stock" && typeof Plotly !== "undefined") {
+    // The chart was laid out while hidden; let it re-measure its width
+    setTimeout(() => Plotly.Plots.resize("plotly-stock-chart"), 50);
+  }
+}
+
+async function loadRankingDates() {
+  try {
+    const res = await fetch("/api/dates");
+    const data = await res.json();
+    const select = document.getElementById("ranking-date-selector");
+    select.innerHTML = "";
+    data.dates.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d;
+      opt.textContent = `📅 ${d}`;
+      select.appendChild(opt);
+    });
+    rankingDate = data.default_date || data.dates[0];
+    select.value = rankingDate;
+    loadRanking();
+  } catch (err) {
+    console.error("Error loading ranking dates:", err);
+  }
+}
+
+async function loadRanking() {
+  try {
+    const res = await fetch(`/api/ranking?date=${encodeURIComponent(rankingDate)}`);
+    if (res.status === 401) {
+      if (window.IS_STATIC_HOST && window.clearAuthToken) window.clearAuthToken();
+      window.location.href = window.getLoginUrl ? window.getLoginUrl() : (APP_PREFIX ? (APP_PREFIX + "/login") : "/login");
+      return;
+    }
+    const data = await res.json();
+    rankingData = data;
+    renderQuota(data.quota);
+    renderRankingList(data);
+    renderFilterResults(data.scan);
+
+    const btn = document.getElementById("btn-run-ranking");
+    btn.style.display = data.is_today ? "" : "none";
+    if (data.job_id) {
+      showRankingProgress(data.job_message || "Đang quét...", null);
+      subscribeRankingJob(data.job_id);
+    } else {
+      hideRankingProgress();
+    }
+    loadFocus();     // a new ranking brings new buy orders
+  } catch (err) {
+    console.error("Error loading ranking:", err);
+    showToast("Lỗi tải bảng xếp hạng");
+  }
+}
+
+function renderQuota(q) {
+  const el = document.getElementById("ranking-quota");
+  if (!el) return;
+  if (!q) {
+    el.style.display = "none";
+    return;
+  }
+  const leftDay = Math.max(0, q.limits.day - q.used.day);
+  if (leftDay >= 500) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "";
+  el.innerHTML = `⚠️ Hạn mức dữ liệu hôm nay còn <b>${leftDay}/${q.limits.day}</b> lượt.`;
+}
+
+function renderRankingList(data) {
+  const list = document.getElementById("ranking-list");
+  const summary = document.getElementById("ranking-summary");
+  const ranking = data.ranking;
+  list.innerHTML = "";
+
+  if (!ranking) {
+    summary.style.display = "none";
+    let emptyText = "Ngày này không có bảng xếp hạng.";
+    if (data.job_id) emptyText = "Đang quét và xếp hạng. Bảng xếp hạng sẽ tự hiện ở đây khi xong.";
+    else if (data.is_today) emptyText = "Chưa có bảng xếp hạng cho hôm nay.<br>Bấm <b>🔍 Quét &amp; Xếp Hạng Hôm Nay</b> để bắt đầu.";
+    list.innerHTML = `<div class="rank-card rank-empty">${emptyText}</div>`;
+    return;
+  }
+
+  const rows = (ranking.ranking || []).slice().sort((a, b) => (a.rank || 99) - (b.rank || 99));
+  const amount = getInvestAmount();
+  const buyRows = rows.filter(r => Number(r.allocation_pct) > 0);
+  const cashPct = Number(ranking.cash_pct ?? Math.max(0, 100 - buyRows.reduce((s, r) => s + Number(r.allocation_pct), 0)));
+  const palette = ["#16a34a", "#2563eb", "#9333ea", "#0891b2", "#ca8a04", "#db2777"];
+
+  const segs = buyRows.map((r, i) =>
+    `<div class="alloc-seg" style="width:${Number(r.allocation_pct)}%; background:${palette[i % palette.length]};" title="${escapeHtml(r.ticker)} ${Number(r.allocation_pct)}%">${escapeHtml(r.ticker)} ${Number(r.allocation_pct)}%</div>`
+  ).join("");
+  const cashSeg = cashPct > 0 ? `<div class="alloc-seg cash" style="width:${cashPct}%;" title="Tiền mặt ${cashPct}%">Tiền mặt ${cashPct}%</div>` : "";
+  const scanTime = data.scan && data.scan.scanned_at ? `Quét lúc ${escapeHtml(data.scan.scanned_at)}` : "";
+  const cleanSummary = String(ranking.summary_vi || "")
+    .replace(/\s*Kiểm chứng 2020-2024.*$/s, "")
+    .trim();
+  summary.style.display = "block";
+  summary.innerHTML = `
+    <div class="rank-summary-text">${escapeHtml(cleanSummary)}</div>
+    <div class="alloc-bar">${segs}${cashSeg}</div>
+    <div class="rank-summary-meta">${scanTime}${amount > 0 && cashPct > 0 ? ` • Tiền mặt: <b>${fmtVnd(amount * cashPct / 100)}</b>` : ""}</div>
+  `;
+
+  if (rows.length === 0) {
+    list.innerHTML = `<div class="rank-card rank-empty">Không có mã nào đủ tốt để mua lúc này. Giữ tiền là lựa chọn an toàn.</div>`;
+    return;
+  }
+
+  rows.forEach(r => {
+    const alloc = Number(r.allocation_pct) || 0;
+    const score = Math.max(0, Math.min(100, Number(r.score) || 0));
+    const action = String(r.action || "").toUpperCase();
+    const buyMax = Number(r.buy_zone_max) || 0;
+    const ords = Array.isArray(r.orders) && r.orders.length > 1 ? r.orders : [];
+    let moneyText = "";
+    if (alloc > 0 && amount > 0 && ords.length) {
+      const lots = ords.map(o => `L${Number(o.n)}: ~${(Math.floor(amount * o.pct / 100 / o.buy / 100) * 100).toLocaleString('vi-VN')} cp`);
+      moneyText = ` <span class="money">≈ ${fmtVnd(amount * alloc / 100)} (${lots.join(", ")})</span>`;
+    } else if (alloc > 0 && amount > 0) {
+      const money = amount * alloc / 100;
+      const shares = buyMax > 0 ? Math.floor(money / buyMax / 100) * 100 : 0;
+      moneyText = ` <span class="money">≈ ${fmtVnd(money)}${shares > 0 ? ` (~${shares.toLocaleString('vi-VN')} cp)` : " (<100 cp)"}</span>`;
+    }
+
+    let actionClass = "action-pill-hold";
+    if (action.includes("MUA") && !action.includes("CHỜ")) actionClass = "action-pill-buy";
+    else if (action.includes("CẮT LỖ")) actionClass = "action-pill-stop";
+    else if (action.includes("BÁN") || action.includes("CHỐT LỜI")) actionClass = "action-pill-sell";
+
+    const tSafe = r.t_plus_2_5_safe;
+    const rfc = r.price_forecast || null;
+    const levels = [
+      r.current_price ? `Giá <b>${fmtVnd(r.current_price)}</b>` : "",
+      ...(ords.length ? ords.map(o => `🎯 L${Number(o.n)} (${Number(o.pct)}%): <b style="color:var(--color-up)">${fmtVnd(o.buy)}</b> → <b style="color:var(--color-ceiling)">${fmtVnd(o.sell)}</b>`) : [
+        Number(r.buy_zone_min) > 0 ? `🎯 Mua <b style="color:var(--color-up)">${fmtRange(r.buy_zone_min, r.buy_zone_max)}</b>` : "",
+        Number(r.sell_target_min) > 0 ? `🚀 Bán <b style="color:var(--color-ceiling)">${fmtRange(r.sell_target_min, r.sell_target_max)}</b>` : ""]),
+      rfc && rfc.expected_floor_5d ? `📉 Đáy 5p: <b style="color:var(--color-floor)">${fmtVnd(rfc.expected_floor_5d)}</b>` : "",
+      rfc && rfc.expected_ceil_20d ? `📈 Đỉnh 20p: <b style="color:var(--color-ceiling)">${fmtVnd(rfc.expected_ceil_20d)}</b>` : "",
+      rfc && rfc.next_day_low && rfc.next_day_high ? `⏱️ 1p: <b>${fmtRange(rfc.next_day_low, rfc.next_day_high)}</b>` : "",
+      Number(r.stop_loss_price) > 0 ? `🛡️ Cắt lỗ <b style="color:var(--color-down)">${fmtVnd(r.stop_loss_price)}</b>` : "",
+      tSafe === true ? `✓ T+2.5` : (tSafe === false ? `⚠️ Rủi ro T+2.5` : "")
+    ].filter(Boolean).map(x => `<span class="rank-level">${x}</span>`).join("");
+
+    const card = document.createElement("div");
+    card.className = `rank-item ${alloc > 0 ? "is-buy" : ""}`;
+    card.innerHTML = `
+      <div class="rank-no">#${escapeHtml(r.rank ?? "")}</div>
+      <div class="rank-head">
+        <span class="rank-ticker">${escapeHtml(r.ticker)}</span>
+        <span class="stock-pill-action ${actionClass}">${escapeHtml(action || "--")}</span>
+      </div>
+      <div class="rank-score">
+        <div class="rank-score-num">${score}<span class="rank-score-label">/100</span></div>
+        <div class="rank-score-track"><div class="rank-score-fill" style="width:${score}%"></div></div>
+      </div>
+      <div class="rank-alloc ${alloc > 0 ? "" : "zero"}">${alloc > 0 ? `Tỷ trọng: <span class="pct">${alloc}%</span>${moneyText}` : "Dự phòng (0%)"}</div>
+      <div class="rank-levels">${levels}</div>
+      <div class="rank-reason">${escapeHtml(r.reason_vi || "")}</div>
+    `;
+    const detailBtn = document.createElement("button");
+    detailBtn.className = "rank-detail-btn";
+    detailBtn.textContent = `Xem chi tiết ${r.ticker} →`;
+    detailBtn.addEventListener("click", () => openStockFromRanking(r.ticker));
+    card.appendChild(detailBtn);
+    list.appendChild(card);
+  });
+}
+
+function renderFilterResults(scan) {
+  const box = document.getElementById("ranking-filter");
+  if (!scan || !Array.isArray(scan.items)) {
+    box.style.display = "none";
+    return;
+  }
+  const groups = [
+    ["candidate", "🏆 Các mã được chọn vào danh sách"],
+    ["not_sent", "⏸ Đạt bộ lọc nhưng xếp hạng thấp hơn"],
+    ["rejected", "❌ Bị loại và lý do"],
+    ["skipped", "⏭ Bỏ qua"]
+  ];
+  const count = (st) => scan.items.filter(it => it.status === st).length;
+  const gate = scan.gate;
+  const gateHtml = gate && gate.reason_vi
+    ? `<div class="rank-filter-gate ${gate.open ? "open" : "closed"}">${gate.open ? "📉 Thị trường chung: vừa giảm (thường là lúc tốt để mua)" : "📊 Thị trường chung: chưa giảm sâu (nên chọn kỹ)"}<br>${escapeHtml(gate.reason_vi)}</div>`
+    : "";
+  if (gate && !gate.open && scan.items.length === 0) {
+    box.innerHTML = `<div class="rank-filter-gate closed">✋ Bước 1 · Thị trường: CHƯA ĐẠT<br>Máy dừng ở bước này (lý do ở trên), nên không quét từng mã. Bấm quét lại vào phiên sau để kiểm tra.</div>`;
+    box.style.display = "block";
+    return;
+  }
+  let html = `${gateHtml}<details><summary>🧹 Chi tiết lọc: ${scan.items.length} mã • chọn ${count("candidate")} • loại ${count("rejected")}</summary>`;
+  groups.forEach(([status, title]) => {
+    const rows = scan.items.filter(it => it.status === status);
+    if (rows.length === 0) return;
+    html += `<div class="rank-filter-group"><h4>${title} (${rows.length})</h4>`;
+    rows.forEach(it => {
+      const lines = status === "rejected" || status === "skipped"
+        ? (it.reasons_vi || [])
+        : [`${it.price ? `Giá ${fmtVnd(it.price)}` : ""}`].concat((it.notes_vi || []).length ? [(it.notes_vi || []).join(", ")] : []).filter(Boolean);
+      html += `<div class="rank-filter-row"><span class="t">${escapeHtml(it.ticker)}</span><span class="r">${lines.map(escapeHtml).join("<br>")}</span></div>`;
+    });
+    html += `</div>`;
+  });
+  html += `</details>`;
+  box.innerHTML = html;
+  box.style.display = "block";
+}
+
+function openStockFromRanking(ticker, date = rankingDate) {
+  showView("view-stock");
+  if (date && currentDate !== date) {
+    currentDate = date;
+    const sel = document.getElementById("date-selector");
+    if (sel) sel.value = currentDate;
+    loadWatchlist();
+  }
+  selectTicker(ticker);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function showRankingProgress(message, progress) {
+  safeSetDisplay("ranking-progress", "flex");
+  safeSetText("ranking-progress-text", `⏳ ${message}`);
+  const fill = document.getElementById("ranking-progress-fill");
+  if (fill && progress && progress.total > 0) {
+    fill.style.width = `${Math.round(100 * progress.done / progress.total)}%`;
+  }
+  const btn = document.getElementById("btn-run-ranking");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Đang quét & xếp hạng...";
+  }
+}
+
+function hideRankingProgress() {
+  safeSetDisplay("ranking-progress", "none");
+  const btn = document.getElementById("btn-run-ranking");
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "🔍 Quét & Xếp Hạng Hôm Nay";
+  }
+}
+
+async function runRanking() {
+  const saved = getSavedQuickList();
+  showRankingProgress("Đang bắt đầu quét cổ phiếu...", { done: 0, total: 1 });
+  try {
+    const url = `/api/ranking/run${saved.length ? `?symbols=${encodeURIComponent(saved.join(","))}` : ""}`;
+    const res = await fetch(url, { method: "POST" });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.detail || "Không bắt đầu được");
+    if (rankingDate !== data.date) {
+      rankingDate = data.date;
+      document.getElementById("ranking-date-selector").value = rankingDate;
+    }
+    showToast(data.already_running ? "Đang có một lượt quét chạy, đang theo dõi tiếp..." : "🔍 Đã bắt đầu quét và lọc cổ phiếu...");
+    subscribeRankingJob(data.job_id);
+  } catch (err) {
+    console.error("Ranking start error:", err);
+    showToast(`Lỗi bắt đầu quét: ${err.message}`);
+    hideRankingProgress();
+  }
+}
+
+function closeRankingStream() {
+  if (rankingEventSource) {
+    rankingEventSource.close();
+    rankingEventSource = null;
+  }
+}
+
+function subscribeRankingJob(jobId) {
+  closeRankingStream();
+  const source = window.openApiEventSource
+    ? window.openApiEventSource(`/api/events/${encodeURIComponent(jobId)}`)
+    : new EventSource(`${APP_PREFIX}/api/events/${encodeURIComponent(jobId)}`);
+  rankingEventSource = source;
+  const readEvent = (e) => {
+    try { return JSON.parse(e.data); } catch (err) { return {}; }
+  };
+
+  source.addEventListener("progress", (e) => {
+    const data = readEvent(e);
+    if (data.message) showRankingProgress(data.message, data.progress);
+  });
+
+  source.addEventListener("complete", () => {
+    closeRankingStream();
+    showToast("🏆 Đã có bảng xếp hạng mã nên mua!");
+    loadRanking();
+    loadWatchlist();
+  });
+
+  source.addEventListener("failed", (e) => {
+    const data = readEvent(e);
+    closeRankingStream();
+    hideRankingProgress();
+    showToast(`⚠️ ${data.message || "Lỗi xếp hạng"}`);
+    safeSetDisplay("ranking-progress", "flex");
+    safeSetText("ranking-progress-text", `⚠️ ${data.message || "Lỗi xếp hạng"}`);
+  });
+
+  source.onerror = () => {
+    if (source.readyState === EventSource.CLOSED && rankingEventSource === source) {
+      rankingEventSource = null;
+      hideRankingProgress();
+      safeSetDisplay("ranking-progress", "flex");
+      safeSetText("ranking-progress-text", "⚠️ Mất kết nối với máy chủ. Tải lại trang để xem tiếp.");
+    }
+  };
+}
+
+
+// ================= Price alerts =================
+// The server checks live prices of every open buy advice (one price-board call every few minutes
+// during trading hours). The page only reads the saved result, so it costs no data quota.
+const ALERT_SEEN_KEY = "vnsa_alerts_seen";
+let alertSeen = new Set();
+let alertFirstLoad = true;
+
+function alertEsc(t) {
+  return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function alertMoney(v) {
+  return v ? `${Number(v).toLocaleString('vi-VN')}đ` : "--";
+}
+
+function initAlerts() {
+  try { alertSeen = new Set(JSON.parse(localStorage.getItem(ALERT_SEEN_KEY) || "[]")); } catch (e) { alertSeen = new Set(); }
+  const panel = document.getElementById("alert-panel");
+  document.getElementById("alert-bell").addEventListener("click", () => {
+    panel.style.display = panel.style.display === "none" ? "block" : "none";
+    if (panel.style.display === "block") markAlertsRead();
+  });
+  document.getElementById("alert-close").addEventListener("click", () => { panel.style.display = "none"; });
+  document.getElementById("alert-notify-toggle").addEventListener("change", async (e) => {
+    const want = e.target.checked;
+    try { localStorage.setItem(NOTIFY_PREF_KEY, want ? "on" : "off"); } catch (err) {}  // kept, so it turns on after a reload
+    if (want && ("Notification" in window) && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (err) {}   // the browser's Allow / Block question
+    }
+    if (want && windowsNotifyOn()) showToast("✅ Đã bật thông báo ra Windows");
+    else if (want) showNotifyGuide(Notification.permission === "denied" ? "blocked" : "dismissed");
+    else hideNotifyGuide();
+    updateNotifyButton();
+  });
+  document.getElementById("notify-guide-close").addEventListener("click", hideNotifyGuide);
+  document.getElementById("notify-guide-reload").addEventListener("click", () => location.reload());
+  document.getElementById("alert-notify").addEventListener("click", (e) => {
+    if (e.target.closest("[data-notify-help]")) showNotifyGuide("blocked");
+  });
+  updateNotifyButton();
+  loadAlerts();
+  setInterval(loadAlerts, 60000);
+}
+
+// Windows notifications are the user's choice (toggle, remembered in this browser). Off: alerts only show inside the page.
+const NOTIFY_PREF_KEY = "vnsa_notify_windows";
+
+function notifyPref() {
+  try { return localStorage.getItem(NOTIFY_PREF_KEY) || "off"; } catch (e) { return "off"; }
+}
+
+function windowsNotifyOn() {
+  return notifyPref() === "on" && ("Notification" in window) && Notification.permission === "granted";
+}
+
+// On-screen steps for unblocking, with an arrow to the address bar: once a browser has stored "Block",
+// a website is not allowed to show the Allow / Block question again; only the user can change it there.
+function showNotifyGuide(kind) {
+  const host = location.host;
+  const steps = `<ol>
+      <li>Bấm vào biểu tượng <b>ⓘ</b> hoặc <b>🔒</b> nằm ngay bên trái chữ <b>${alertEsc(host)}</b> trên thanh địa chỉ (góc trên bên trái, mũi tên chỉ lên).</li>
+      <li>Bấm <b>Đặt lại quyền</b> (Reset permissions) ở cuối khung vừa mở. Hoặc ở dòng <b>Thông báo</b> (Notifications) chọn <b>Cho phép</b> (Allow).</li>
+      <li>Bấm nút <b>Tải lại trang</b> bên dưới, rồi bật lại công tắc <b>Thông báo ra Windows</b>. Trình duyệt sẽ hiện khung hỏi, bấm <b>Cho phép</b> (Allow) là xong.</li>
+    </ol>
+    <p style="color: var(--text-muted); font-size: 13px;">Vẫn không thấy khung hỏi? Mở cài đặt trình duyệt, tìm "Thông báo" (Notifications): bật <b>Hỏi trước khi gửi</b> (Ask before sending) và tắt <b>Yêu cầu thông báo yên lặng</b> (Quiet notification requests).</p>`;
+  document.getElementById("notify-guide-body").innerHTML = kind === "dismissed"
+    ? `<p>Trình duyệt chưa hiện câu hỏi, hoặc câu hỏi đã bị đóng. Nhìn lên thanh địa chỉ: nếu bên phải có biểu tượng <b>🔔</b> (có thể bị gạch chéo), bấm vào đó và chọn <b>Cho phép</b>.</p><p>Nếu không thấy, làm theo 3 bước:</p>${steps}`
+    : `<p>Trình duyệt này đã ghi nhớ lựa chọn <b>Chặn</b> thông báo cho trang này, nên trang không thể tự hỏi lại. Bạn chỉ cần làm 3 bước:</p>${steps}`;
+  document.getElementById("notify-guide").style.display = "block";
+}
+
+function hideNotifyGuide() {
+  document.getElementById("notify-guide").style.display = "none";
+}
+
+function updateNotifyButton() {
+  const toggle = document.getElementById("alert-notify-toggle");
+  const el = document.getElementById("alert-notify");
+  if (!toggle || !el) return;
+  const perm = ("Notification" in window) ? Notification.permission : "none";
+  const on = windowsNotifyOn();
+  toggle.checked = on;
+  toggle.disabled = perm === "none";
+  el.innerHTML = on
+    ? "Bật: khi có cảnh báo, Windows hiện thông báo ở góc màn hình, kể cả khi bạn đang mở trang khác (trình duyệt vẫn phải mở trang này ở một tab)."
+    : perm === "none"
+      ? "Trình duyệt này không hỗ trợ thông báo ra Windows. Cảnh báo vẫn hiện trong trang."
+      : perm === "denied" && notifyPref() === "on"
+        ? `⚠️ Bạn đã bật công tắc nhưng trình duyệt đang chặn thông báo của trang này. <button class="alert-btn" data-notify-help>Chỉ cho tôi cách bật</button>`
+        : "Tắt: cảnh báo chỉ hiện trong trang này: khung nhỏ phía dưới, và số đỏ (1), (2)... trước tên tab cho tới khi bạn bấm 🔔. Bật công tắc nếu muốn Windows báo cả khi bạn đang làm việc khác.";
+  el.className = `alert-notify-note ${on ? "granted" : perm === "denied" && notifyPref() === "on" ? "denied" : ""}`;
+}
+
+function alertKey(ev) {
+  return `${ev.ticker}|${ev.side || "buy"}|${ev.kind}|${ev.side === "sell" ? ev.sell : ev.buy}|${ev.time}`;
+}
+
+// Unread alerts: a count on the bell, "(N)" before the tab name and a red dot on the tab icon, like social sites.
+// They stay until the bell is opened. (A web page cannot make the taskbar button glow; only the browser can.)
+const BASE_TITLE = document.title;
+let alertUnread = 0;
+let baseIconLinks = null;
+
+function setAlertBadge(n) {
+  alertUnread = n;
+  const count = document.getElementById("alert-count");
+  count.textContent = String(n);
+  count.style.display = n ? "inline" : "none";
+  document.getElementById("alert-bell").classList.toggle("has-alert", n > 0);
+  document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE;
+  setIconBadge(n);
+}
+
+function setIconBadge(n) {
+  const head = document.head;
+  if (!baseIconLinks) baseIconLinks = [...head.querySelectorAll('link[rel~="icon"]')];
+  head.querySelectorAll("link[data-badge]").forEach(l => l.remove());
+  if (!n) {
+    baseIconLinks.forEach(l => { if (!l.isConnected) head.appendChild(l); });
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0, 64, 64);
+    g.fillStyle = "#ef4444";
+    g.beginPath();
+    g.arc(44, 20, 20, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 28px sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(n > 9 ? "9+" : String(n), 44, 21);
+    baseIconLinks.forEach(l => l.remove());
+    const link = document.createElement("link");
+    link.rel = "icon";
+    link.type = "image/png";
+    link.dataset.badge = "1";
+    try { link.href = c.toDataURL("image/png"); } catch (e) { return; }
+    head.appendChild(link);
+  };
+  img.src = "static/favicon.png?v=2";
+}
+
+function markAlertsRead() {
+  setAlertBadge(0);
+}
+
+async function loadAlerts() {
+  try {
+    const res = await fetch("/api/alerts");
+    if (!res.ok) return;
+    const st = await res.json();
+    renderAlerts(st);
+    const fresh = (st.events || []).filter(ev => !alertSeen.has(alertKey(ev)));
+    if (fresh.length) {
+      fresh.forEach(ev => alertSeen.add(alertKey(ev)));
+      try { localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify([...alertSeen].slice(-300))); } catch (e) {}
+      setAlertBadge(alertUnread + fresh.length);
+      notifyAlerts(fresh, alertFirstLoad);
+    }
+    alertFirstLoad = false;
+  } catch (e) {
+    console.error("Error loading alerts:", e);
+  }
+}
+
+// Alerts that came while the page was closed pop up when it opens (each alert pops up once per browser).
+function notifyAlerts(events, missed) {
+  const last = events[events.length - 1];
+  showToast(missed && events.length > 1
+    ? `🔔 Có ${events.length} cảnh báo giá trong lúc bạn vắng, mới nhất lúc ${last.time}: ${last.message_vi}`
+    : `🔔 ${missed ? `Lúc ${last.time}: ` : ""}${last.message_vi}`);
+  if (windowsNotifyOn()) {
+    events.forEach(ev => {
+      const what = ev.side === "sell" ? (ev.kind === "hit" ? "đã chạm giá bán" : "sắp tới giá bán")
+                                      : (ev.kind === "hit" ? "đã chạm giá mua" : "sắp tới giá mua");
+      try { new Notification(`🔔 ${ev.ticker}: ${what}`, { body: ev.message_vi, tag: alertKey(ev) }); } catch (e) {}
+    });
+  }
+}
+
+function renderAlerts(st) {
+  const sub = document.getElementById("alert-sub");
+  const watch = st.watch || [];
+  const buys = watch.filter(w => (w.side || "buy") === "buy");
+  const sells = watch.filter(w => w.side === "sell");
+  const when = st.checked_at ? `Kiểm tra lần cuối ${alertEsc(st.checked_at.slice(11))}` : "Chưa kiểm tra hôm nay";
+  const hours = st.market_open ? `đang trong giờ giao dịch, tự kiểm tra mỗi ${st.poll_minutes} phút` : "ngoài giờ giao dịch, tạm dừng kiểm tra";
+  sub.innerHTML = `Theo dõi ${buys.length} mã có lệnh mua chờ và ${sells.length} mã đang giữ chờ bán. ${when}, ${hours}.`
+    + (st.error ? ` <br>⚠️ Lần kiểm tra gần nhất chưa lấy được giá.` : "");
+
+  const events = (st.events || []).slice().reverse();
+  document.getElementById("alert-events").innerHTML = events.length
+    ? events.map(ev => `<div class="alert-event ${ev.kind === "hit" ? "hit" : ""}"><span class="t">${alertEsc(ev.time)}</span>${alertEsc(ev.message_vi)}</div>`).join("")
+    : `<div class="alert-help">Hôm nay chưa có mã nào tới gần giá mua hoặc giá bán.</div>`;
+
+  const gap = w => w.gap_pct == null ? "--" : (w.gap_pct > 0 ? "+" : "") + Number(w.gap_pct).toFixed(1) + "%";
+  let html = "";
+  if (buys.length) {
+    const label = { hit: "Đã chạm giá mua", near: `Còn dưới ${st.near_pct}%`, far: "Còn xa" };
+    const rows = buys.map(w => `<tr>
+        <td><b>${alertEsc(w.ticker)}</b>${w.order_no ? ` <span class="alert-order">lệnh ${alertEsc(w.order_no)}</span>` : ""}</td>
+        <td class="num">${alertMoney(w.price)}</td>
+        <td class="num">${alertMoney(w.buy)}</td>
+        <td class="num">${gap(w)}</td>
+        <td class="alert-status ${alertEsc(w.status || "far")}">${alertEsc(label[w.status] || "--")}</td>
+        <td class="num">${alertEsc(w.sessions_left)}</td>
+      </tr>`).join("");
+    html += `<div class="alert-section">Lệnh mua chờ</div><table class="alert-table">
+        <thead><tr><th>Mã</th><th style="text-align:right">Giá</th><th style="text-align:right">Giá mua</th><th style="text-align:right">Còn cách</th><th>Trạng thái</th><th style="text-align:right">Phiên còn</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+  }
+  if (sells.length) {
+    const label = { hit: "Đã chạm giá bán", near: `Còn dưới ${st.near_pct}%`, far: "Còn xa" };
+    const rows = sells.map(w => `<tr>
+        <td><b>${alertEsc(w.ticker)}</b></td>
+        <td class="num">${alertMoney(w.price)}</td>
+        <td class="num">${alertMoney(w.avg)}</td>
+        <td class="num">${alertMoney(w.sell)}</td>
+        <td class="num">${gap(w)}</td>
+        <td class="alert-status ${alertEsc(w.status || "far")}">${alertEsc(label[w.status] || "--")}</td>
+      </tr>`).join("");
+    html += `<div class="alert-section">Mã đang giữ, chờ bán</div><table class="alert-table">
+        <thead><tr><th>Mã</th><th style="text-align:right">Giá</th><th style="text-align:right">Giá vốn</th><th style="text-align:right">Giá bán</th><th style="text-align:right">Còn cách</th><th>Trạng thái</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+  }
+  document.getElementById("alert-watch").innerHTML = html ||
+    `<div class="alert-help">Chưa có mã nào để theo dõi. Khi bạn phân tích một mã hoặc chạy "Gợi Ý Mã Nên Mua", các mã được khuyên đặt lệnh mua sẽ tự vào đây. Mã bạn đang giữ (bấm 💼 trong Bấm Nhanh) sẽ vào đây sau khi được phân tích lại.</div>`;
+}
+
+// ================= BETA News Scanner View ("Quét Tin Tức (BETA)") =================
+let newsBucket = "all";
+let newsCategory = "all";
+let newsDate = "all";
+let newsSort = "score";
+let newsQuery = "";
+let newsPollTimer = null;
+let newsSearchDebounce = null;
+
+function initNewsView() {
+  const btn = document.getElementById("btn-run-news-scan");
+  if (!btn) return;
+  btn.addEventListener("click", triggerNewsScan);
+
+  const dateSel = document.getElementById("news-date-selector");
+  if (dateSel) {
+    dateSel.addEventListener("change", (e) => {
+      newsDate = e.target.value || "all";
+      loadNews();
+    });
+  }
+
+  const sortSel = document.getElementById("news-sort-select");
+  if (sortSel) {
+    sortSel.addEventListener("change", (e) => {
+      newsSort = e.target.value || "score";
+      loadNews();
+    });
+  }
+
+  const catPills = document.getElementById("news-cat-pills");
+  if (catPills) {
+    catPills.addEventListener("click", (e) => {
+      const p = e.target.closest(".news-cat-pill");
+      if (!p) return;
+      newsCategory = p.getAttribute("data-category") || "all";
+      catPills.querySelectorAll(".news-cat-pill").forEach(el => el.classList.toggle("active", el === p));
+      // Reset to default bucket when switching focus category so user immediately sees matches
+      newsBucket = "all";
+      const bp = document.getElementById("news-bucket-pills");
+      if (bp) bp.querySelectorAll(".news-pill").forEach(el => el.classList.toggle("active", el.getAttribute("data-bucket") === "all"));
+      loadNews();
+    });
+  }
+
+  const pills = document.getElementById("news-bucket-pills");
+  if (pills) {
+    pills.addEventListener("click", (e) => {
+      const p = e.target.closest(".news-pill");
+      if (!p) return;
+      newsBucket = p.getAttribute("data-bucket") || "all";
+      pills.querySelectorAll(".news-pill").forEach(el => el.classList.toggle("active", el === p));
+      loadNews();
+    });
+  }
+
+  const searchEl = document.getElementById("news-search-input");
+  if (searchEl) {
+    searchEl.addEventListener("input", () => {
+      clearTimeout(newsSearchDebounce);
+      newsSearchDebounce = setTimeout(() => {
+        newsQuery = searchEl.value.trim();
+        loadNews();
+      }, 220);
+    });
+  }
+}
+
+async function loadNews() {
+  try {
+    const qs = new URLSearchParams({
+      date: newsDate,
+      bucket: newsBucket,
+      category: newsCategory,
+      q: newsQuery,
+      sort: newsSort,
+      limit: "200",
+    });
+    const res = await fetch(`/api/news?${qs.toString()}`);
+    if (!res.ok) {
+      safeSetText("news-status-line", `⚠️ Không tải được API tin tức (HTTP ${res.status}). Hãy tải lại trang hoặc khởi động lại máy chủ.`);
+      return;
+    }
+    const data = await res.json();
+    renderNews(data);
+    if (data.scanning) {
+      startNewsScanPolling();
+    } else {
+      stopNewsScanPolling();
+    }
+  } catch (err) {
+    console.error("Error loading news:", err);
+  }
+}
+
+async function triggerNewsScan() {
+  const btn = document.getElementById("btn-run-news-scan");
+  if (btn) btn.disabled = true;
+  safeSetDisplay("news-progress-card", "block");
+  safeSetText("news-progress-text", "⏳ Đang quét RSS và chỉ xử lý các tin mới chưa có trong chỉ mục...");
+  try {
+    const res = await fetch("/api/news/scan", { method: "POST" });
+    if (!res.ok) {
+      showToast(`⚠️ Không thể bắt đầu quét tin (HTTP ${res.status})`);
+      if (btn) btn.disabled = false;
+      safeSetDisplay("news-progress-card", "none");
+      return;
+    }
+    const data = await res.json();
+    showToast(data.already_running ? "⏳ Đang có lượt quét tin chạy sẵn..." : "🔍 Bắt đầu quét tin mới (chỉ xử lý tin chưa quét)...");
+    startNewsScanPolling();
+  } catch (err) {
+    showToast("⚠️ Lỗi kết nối khi quét tin");
+    if (btn) btn.disabled = false;
+    safeSetDisplay("news-progress-card", "none");
+  }
+}
+
+function startNewsScanPolling() {
+  if (newsPollTimer) return;
+  const btn = document.getElementById("btn-run-news-scan");
+  if (btn) btn.disabled = true;
+  safeSetDisplay("news-progress-card", "block");
+  newsPollTimer = setInterval(async () => {
+    try {
+      const res = await fetch("/api/news/status");
+      if (!res.ok) return;
+      const st = await res.json();
+      if (st.message) safeSetText("news-progress-text", st.scanning ? `⏳ ${st.message}` : `✅ ${st.message}`);
+      if (!st.scanning) {
+        stopNewsScanPolling();
+        await loadNews();
+        if (st.message) showToast(`✅ ${st.message}`);
+      }
+    } catch (err) { /* retry next tick */ }
+  }, 1500);
+}
+
+function stopNewsScanPolling() {
+  if (newsPollTimer) {
+    clearInterval(newsPollTimer);
+    newsPollTimer = null;
+  }
+  const btn = document.getElementById("btn-run-news-scan");
+  if (btn) btn.disabled = false;
+  safeSetDisplay("news-progress-card", "none");
+}
+
+function renderNews(data) {
+  const st = data.stats || {};
+  const cc = st.category_counts || {};
+  const activeCat = st.category || newsCategory || "all";
+  safeSetText("news-cat-all", String(cc.all_actionable ?? cc.all ?? st.filtered_total ?? 0));
+  safeSetText("news-cat-bull", String(cc.bullish || 0));
+  safeSetText("news-cat-bear", String(cc.bearish || 0));
+  safeSetText("news-cat-high", String(cc.high_impact || 0));
+  safeSetText("news-all-label", activeCat === "all" ? "Tất cả" : "Tất cả khớp nhóm");
+  safeSetText("news-cnt-all", String(st.filtered_total || 0));
+  safeSetText("news-cnt-imm", String(st.immediate || 0));
+  safeSetText("news-cnt-std", String(st.standard || 0));
+  safeSetText("news-cnt-safe", String(st.safety_net || 0));
+
+  // Sync date selector options without resetting user's choice
+  const dateSel = document.getElementById("news-date-selector");
+  if (dateSel) {
+    const dates = st.dates || [];
+    const wanted = ["all", ...dates];
+    const current = Array.from(dateSel.options).map(o => o.value);
+    if (wanted.join(",") !== current.join(",")) {
+      dateSel.innerHTML = `<option value="all">Tất cả ngày đã lưu</option>` +
+        dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+      dateSel.value = wanted.includes(newsDate) ? newsDate : "all";
+    }
+  }
+
+  // Last-run & index status line
+  const lr = st.last_run;
+  if (lr) {
+    const when = (lr.finished_at || "").replace("T", " ").slice(0, 19);
+    safeSetText(
+      "news-status-line",
+      `Chỉ mục hiện có ${st.total_kept_index} tin (đã ghi nhớ ${st.total_seen_index} bản ghi gốc). ` +
+      `Lần quét cuối (${when}): lấy ${lr.fetched_count} tin, bỏ qua ${lr.already_indexed} tin đã quét, ` +
+      `thêm ${lr.added_kept} tin mới trong ${Number(lr.elapsed_s || 0).toFixed(1)}s.`
+    );
+  } else {
+    safeSetText("news-status-line", "Chỉ mục đang trống — bấm \"Quét Tin Mới Ngay\" để quét lần đầu.");
+  }
+
+  const tbody = document.getElementById("news-table-body");
+  if (!tbody) return;
+  const items = data.items || [];
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color: var(--text-secondary); padding: 28px;">${
+      st.total_kept_index ? "Không có tin nào khớp bộ lọc hiện tại." : "Chưa có dữ liệu. Bấm \"Quét Tin Mới Ngay\" để bắt đầu xây dựng chỉ mục."
+    }</td></tr>`;
+    return;
+  }
+
+  const bucketMeta = {
+    immediate: ["news-score-hi", "🔥 Ưu tiên cao"],
+    standard: ["news-score-std", "📌 Theo dõi"],
+    safety_net: ["news-score-safe", "🛡️ Lưới an toàn"],
+  };
+  const dirMeta = {
+    bullish: ["news-dir-bull", "📈 Tăng giá"],
+    bearish: ["news-dir-bear", "📉 Giảm giá"],
+    mixed: ["news-dir-mix", "⚖️ Hai chiều"],
+  };
+  const topicMeta = {
+    earnings: "💰 KQKD & Cổ tức",
+    deals: "🤝 M&A & Hợp đồng",
+    macro: "🌐 Vĩ mô & Chính sách",
+    flow: "🐋 Dòng tiền lớn",
+    risk: "⚠️ Pháp lý & Rủi ro",
+  };
+
+  tbody.innerHTML = items.map(it => {
+    const showBucket = it.active_bucket || it.bucket;
+    const showScore = it.active_score !== undefined ? Number(it.active_score) : Number(it.stage2_score || 0);
+    const [cls, label] = bucketMeta[showBucket] || bucketMeta.standard;
+    const scorePct = `${Math.round(showScore * 100)}%`;
+    const tipParts = [
+      `Tổng hợp: ${Math.round(Number(it.stage2_score || 0) * 100)}%`,
+      `Tăng giá: ${Math.round(Number(it.score_bullish || 0) * 100)}%`,
+      `Giảm giá: ${Math.round(Number(it.score_bearish || 0) * 100)}%`,
+      `Tin mạnh: ${Math.round(Number(it.score_high_impact || 0) * 100)}%`,
+    ];
+    const dirInfo = dirMeta[it.direction];
+    const dirBadge = dirInfo ? `<span class="news-dir-badge ${dirInfo[0]}">${dirInfo[1]}</span>` : "";
+    const topLabel = topicMeta[it.topic];
+    const topBadge = topLabel ? `<span class="news-topic-badge">${topLabel}</span>` : "";
+    const dupBadge = (Number(it.cluster_size) || 1) > 1
+      ? `<span class="news-dup-badge" title="Gộp từ ${Number(it.cluster_size)} tin trùng nội dung">x${Number(it.cluster_size)}</span>`
+      : "";
+    const safeUrl = /^https?:\/\//i.test(it.url || "") ? it.url : "#";
+    const titleHtml = safeUrl !== "#"
+      ? `<a class="news-title-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(it.title)}</a>`
+      : `<span class="news-title-link">${escapeHtml(it.title)}</span>`;
+    const sumText = (it.summary || "").slice(0, 200);
+    const when = (it.scanned_at || "").replace("T", " ").slice(5, 16);
+    const badgesRow = (dirBadge || topBadge) ? `<div class="news-meta-badges">${dirBadge}${topBadge}</div>` : "";
+    return `<tr>
+      <td><span class="news-score-pill ${cls}" title="${escapeHtml(tipParts.join(' • '))}">${scorePct}</span></td>
+      <td><span class="news-bucket-tag ${cls}">${label}</span></td>
+      <td>
+        ${titleHtml}${dupBadge}
+        ${badgesRow}
+        ${sumText ? `<div class="news-summary-line">${escapeHtml(sumText)}</div>` : ""}
+      </td>
+      <td class="news-time-cell">${escapeHtml(when)}</td>
+    </tr>`;
+  }).join("");
+}

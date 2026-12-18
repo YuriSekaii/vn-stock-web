@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cố Vấn Chứng Khoán AI (SSI iBoard) • V12</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <script src="static/backend.js?v=20261218_v1"></script>
+
+  <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=2">
+  <link rel="alternate icon" type="image/x-icon" href="static/favicon.ico?v=2">
+  <link rel="icon" type="image/png" sizes="32x32" href="static/favicon.png?v=2">
+  <link rel="apple-touch-icon" href="static/favicon.png?v=2">
+  <link rel="shortcut icon" href="static/favicon.ico?v=2">
+
+  <link rel="stylesheet" href="static/style.css?v=20261218_v33">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">
+          Cố Vấn Chứng Khoán AI (Bảng Điện SSI iBoard)
+          <span class="brand-badge">V12</span>
+        </div>
+        <div class="brand-subtitle">Dành cho Nhà Đầu Tư Cá Nhân • Gợi ý mã nên mua, giá mua và giá bán</div>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <button class="alert-bell" id="alert-bell" title="Cảnh báo giá: báo khi mã sắp tới giá mua">🔔<span class="alert-count" id="alert-count" style="display: none;">0</span></button>
+      <div class="idle-timer-pill" id="idle-timer-pill" title="Máy chủ sẽ tự động ngủ khi không hoạt động để bảo vệ tài nguyên">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span id="idle-countdown">15:00</span>
+      </div>
+      <button id="backend-route-pill" class="idle-timer-pill" style="display: none; cursor: pointer; background: rgba(15, 23, 42, 0.7); font-size: 12px;" title="Tuyến kết nối máy chủ">⏳</button>
+      <a href="/logout" id="btn-logout" class="btn-logout">Đăng Xuất</a>
+    </div>
+  </header>
+
+  <!-- Top-level views -->
+  <nav class="view-nav">
+    <button class="view-btn active" data-view="view-stock">📈 Xem Từng Mã</button>
+    <button class="view-btn" data-view="view-ranking">🏆 Gợi Ý Mã Nên Mua</button>
+    <button class="view-btn" data-view="view-news">📰 Quét Tin Tức <span class="beta-badge">BETA</span></button>
+  </nav>
+
+  <div class="app-container view-panel" id="view-stock">
+    <!-- Left Sidebar: Watchlist & Date Select -->
+    <aside class="sidebar">
+      <div>
+        <div class="section-label">📋 Danh Mục Theo Dõi (<span id="watchlist-count">0</span> Mã)</div>
+        <div class="search-box">
+          <input type="text" id="search-ticker-input" class="search-input" placeholder="Mã khác" maxlength="7">
+          <button id="btn-search-ticker" class="btn-search">Xem</button>
+          <button id="btn-save-ticker" class="btn-save-quick" title="Xem và lưu mã này vào Bấm Nhanh">⭐ Lưu</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">📅 Ngày Lưu Trữ Phân Tích</div>
+        <select id="date-selector" class="date-select"></select>
+      </div>
+
+      <div>
+        <div class="section-label">⚡ Bấm Nhanh Cổ Phiếu</div>
+        <div class="watchlist-grid" id="watchlist-grid">
+          <!-- Dynamically populated stock pills -->
+        </div>
+        <div class="quick-list-footer">
+          <span class="quick-list-hint">Bấm 💼 để nhập giá vốn mã đang giữ.</span>
+          <button id="btn-reset-quick" class="btn-reset-quick" style="display: none;">🗑 Xóa hết</button>
+        </div>
+        <button id="btn-open-stable-web" class="btn-reset-quick" style="display: none; width: 100%; margin-top: 8px; border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc;">⚡ Mở link ổn định mới (chuyển Bấm Nhanh)</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- 1. Stock Header Card -->
+      <section class="stock-header-card">
+        <div class="stock-meta-left">
+          <div class="stock-title" id="header-ticker">SSI</div>
+          <div class="stock-exchange-tag" id="header-exchange">Sàn HOSE</div>
+          <button id="btn-star-ticker" class="btn-star-ticker">☆ Lưu Bấm Nhanh</button>
+          <button id="btn-holding-ticker" class="btn-star-ticker btn-holding-ticker">💼 Nhập giá vốn</button>
+          <div class="stock-time-caption" id="header-timestamp">Cập nhật: --</div>
+        </div>
+
+        <div class="stock-price-block">
+          <div class="price-big" id="header-current-price">-- VNĐ</div>
+          <div class="price-change-sub" id="header-price-change">--</div>
+        </div>
+
+        <div class="board-limits-block">
+          <div class="limit-item">
+            <div class="limit-label" id="header-ceiling-label">TRẦN (+7%)</div>
+            <div class="limit-val color-ceiling" id="header-ceiling-price">--</div>
+          </div>
+          <div class="limit-item">
+            <div class="limit-label">THAM CHIẾU</div>
+            <div class="limit-val color-ref" id="header-ref-price">--</div>
+          </div>
+          <div class="limit-item">
+            <div class="limit-label" id="header-floor-label">SÀN (-7%)</div>
+            <div class="limit-val color-floor" id="header-floor-price">--</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Mom's Action Recommendation Card -->
+      <section class="action-card">
+        <div id="card-ai-waiting" class="ai-waiting-panel" style="display: none;">
+          <div class="waiting-status-bar">
+            <div class="status-indicator-dot"></div>
+            <span id="waiting-status-text">⏳ Đang tính khuyến nghị...</span>
+          </div>
+        </div>
+
+        <div id="card-advice-content" style="display: block;">
+          <div class="action-header-row">
+            <div class="badges-group">
+              <div class="action-badge badge-hold" id="card-action-badge">KHUYẾN NGHỊ: ĐANG TẢI...</div>
+              <span class="setup-pill" id="card-setup-badge" style="display: none;"></span>
+              <span class="pos-pill" id="card-pos-badge">💼 TỶ TRỌNG: --%</span>
+              <span class="conviction-pill" id="card-conviction-badge">🎯 --</span>
+            </div>
+          </div>
+
+          <!-- KPI Grid -->
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-title">🎯 Vùng Mua</div>
+              <div class="kpi-value color-up" id="kpi-buy-zone">--</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">🚀 Mục Tiêu Bán</div>
+              <div class="kpi-value color-ceiling" id="kpi-sell-target">--</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">🛡️ Cắt Lỗ</div>
+              <div class="kpi-value color-down" id="kpi-stop-loss">--</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">⏱️ Nắm Giữ</div>
+              <div class="kpi-value" style="color: #60a5fa;" id="kpi-holding-days">--</div>
+            </div>
+          </div>
+
+          <!-- Situational Price Forecast Strip -->
+          <div id="card-forecast-strip" class="forecast-strip" style="display: none;"></div>
+
+          <!-- Summary Banner -->
+          <div class="t25-banner t25-safe" id="card-t25-banner"></div>
+
+          <!-- Action Bullets -->
+          <div class="advice-section">
+            <div class="advice-section-title">💡 Hành Động:</div>
+            <div id="card-bullets-container"></div>
+          </div>
+        </div>
+
+        <!-- Re-analyze Button -->
+        <div class="action-controls-row">
+          <button id="btn-trigger-ai" class="btn-trigger-ai">
+            <span id="btn-trigger-ai-text">🔄 Tính Lại Khuyến Nghị</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. Plotly Candlestick & Volume Chart -->
+      <section class="chart-container-card">
+        <div class="chart-header">
+          <div class="chart-title">📊 Biểu Đồ Cấu Trúc Đỉnh / Đáy & Vùng Mua - Bán</div>
+        </div>
+        <div id="plotly-stock-chart"></div>
+      </section>
+
+      <!-- 4. Information Tabs -->
+      <section class="tabs-container">
+        <div class="tab-nav">
+          <button class="tab-btn active" data-target="tab-extrema">📈 Đỉnh &amp; Đáy</button>
+          <button class="tab-btn" data-target="tab-sr">🧱 Hỗ Trợ &amp; Kháng Cự</button>
+          <button class="tab-btn" data-target="tab-limits">⚡ Trần / Sàn</button>
+        </div>
+
+        <!-- Tab 1: Extrema -->
+        <div id="tab-extrema" class="tab-content active">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px;">
+            <div class="kpi-box">
+              <div class="kpi-title">Chu Kỳ Tăng TB (Đáy → Đỉnh)</div>
+              <div class="kpi-value color-up" id="stat-avg-up">--</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">Chu Kỳ Giảm TB (Đỉnh → Đáy)</div>
+              <div class="kpi-value color-down" id="stat-avg-pull">--</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">Số Phiên Từ Điểm Quay Đầu</div>
+              <div class="kpi-value" style="color: #38bdf8;" id="stat-bars-ext">--</div>
+            </div>
+          </div>
+
+          <h4 style="margin-top: 10px; color: #94a3b8;">Điểm quay đầu gần nhất</h4>
+          <table class="styled-table">
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Loại</th>
+                <th>Giá (VNĐ)</th>
+                <th>Số Phiên (Δt)</th>
+                <th>Số Ngày Lịch</th>
+                <th>Biên Độ (%)</th>
+                <th>Khối Lượng / MA20</th>
+              </tr>
+            </thead>
+            <tbody id="extrema-table-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 2: Support & Resistance -->
+        <div id="tab-sr" class="tab-content">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div>
+              <h4 style="color: var(--color-up); margin-bottom: 10px;">🟢 Hỗ trợ (đáy cũ)</h4>
+              <table class="styled-table">
+                <thead>
+                  <tr>
+                    <th>Giá Thấp (VNĐ)</th>
+                    <th>Giá Cao (VNĐ)</th>
+                    <th>Giá Trung Bình</th>
+                    <th>Số Lần Chạm</th>
+                  </tr>
+                </thead>
+                <tbody id="support-table-body"></tbody>
+              </table>
+            </div>
+
+            <div>
+              <h4 style="color: var(--color-ceiling); margin-bottom: 10px;">🟣 Kháng cự (đỉnh cũ)</h4>
+              <table class="styled-table">
+                <thead>
+                  <tr>
+                    <th>Giá Thấp (VNĐ)</th>
+                    <th>Giá Cao (VNĐ)</th>
+                    <th>Giá Trung Bình</th>
+                    <th>Số Lần Bị Bán</th>
+                  </tr>
+                </thead>
+                <tbody id="resistance-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Limits -->
+        <div id="tab-limits" class="tab-content">
+          <h4 style="color: #94a3b8; margin-bottom: 10px;">Lịch sử chạm trần / sàn</h4>
+          <table class="styled-table">
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Tín Hiệu</th>
+                <th>Giá Đóng Cửa (VNĐ)</th>
+                <th>Khối Lượng / MA20</th>
+                <th>Đóng Cửa Ở Kịch Trần / Sàn</th>
+              </tr>
+            </thead>
+            <tbody id="limits-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="ranking-view view-panel" id="view-ranking" style="display: none;">
+    <section class="rank-card rank-hero">
+      <div class="rank-hero-text">
+        <div class="rank-title">🏆 Gợi Ý Mã Nên Mua</div>
+        <div class="rank-sub">Top 10 mã ưu tiên từ mô hình AI + thống kê. Mỗi mã chia 2 lệnh mua chờ (10% vốn/lệnh, tối đa 20%/mã, tối đa 5 mã cùng lúc).</div>
+      </div>
+      <div class="rank-controls">
+        <select id="ranking-date-selector" class="date-select"></select>
+        <button id="btn-run-ranking" class="btn-trigger-ai">🔍 Quét &amp; Xếp Hạng Hôm Nay</button>
+      </div>
+      <div class="rank-quota" id="ranking-quota" style="display: none;"></div>
+    </section>
+
+    <section class="rank-card rank-focus" id="ranking-focus" style="display: none;"></section>
+
+    <section class="rank-card rank-progress" id="ranking-progress" style="display: none;">
+      <div class="waiting-status-bar">
+        <div class="status-indicator-dot"></div>
+        <span id="ranking-progress-text">⏳ Đang quét...</span>
+      </div>
+      <div class="rank-progress-track"><div class="rank-progress-fill" id="ranking-progress-fill"></div></div>
+    </section>
+
+    <section class="rank-card rank-money">
+      <label for="invest-amount">💰 Vốn đầu tư:</label>
+      <div class="rank-money-input">
+        <input type="text" id="invest-amount" inputmode="numeric" placeholder="Ví dụ 100.000.000" autocomplete="off">
+        <span>đ</span>
+      </div>
+      <div class="rank-money-hint">Tự tính số tiền &amp; số cổ phiếu cho từng mã.</div>
+    </section>
+
+    <section class="rank-card rank-summary" id="ranking-summary" style="display: none;"></section>
+
+    <section id="ranking-list" class="ranking-list"></section>
+
+    <section class="rank-card rank-filter" id="ranking-filter" style="display: none;"></section>
+
+    <div class="sidebar-help rank-disclaimer">
+      ⚠️ Gợi ý tham khảo theo mô hình — chia nhỏ vốn, tối đa 20%/mã.
+    </div>
+  </div>
+
+  <!-- News Scanner view (BETA): Incremental Stage 1 + Stage 2 Vietnamese financial news index -->
+  <div class="ranking-view view-panel" id="view-news" style="display: none;">
+    <section class="rank-card rank-hero">
+      <div class="rank-hero-text">
+        <div class="rank-title">📰 Quét Tin Tức Thị Trường <span class="beta-badge beta-badge-lg">BETA</span></div>
+        <div class="rank-sub">Hệ thống tự động gom tin từ CafeF, Vietstock, VnEconomy, loại tin trùng và chấm <b>nhiều chiều tác động bằng AI</b> rồi hợp nhất thành điểm cho từng nhóm: <b>Tổng hợp</b>, <b>Tác động tăng giá</b>, <b>Tác động giảm giá</b> và <b>Tin cực mạnh</b>. Chọn nhóm bạn quan tâm bên dưới để lọc và xếp hạng ngay.</div>
+      </div>
+      <div class="rank-controls">
+        <select id="news-date-selector" class="date-select">
+          <option value="all">Tất cả ngày đã lưu</option>
+        </select>
+        <button id="btn-run-news-scan" class="btn-trigger-ai">🔍 Quét Tin Mới Ngay</button>
+      </div>
+      <div class="rank-quota" id="news-status-line">Đang tải chỉ mục tin tức...</div>
+    </section>
+
+    <section class="rank-card news-progress-card" id="news-progress-card" style="display: none;">
+      <div class="waiting-status-bar">
+        <div class="status-indicator-dot"></div>
+        <span id="news-progress-text">⏳ Đang quét tin mới...</span>
+      </div>
+    </section>
+
+    <section class="rank-card news-toolbar">
+      <div class="news-cat-row">
+        <span class="news-cat-label">Góc nhìn lọc tin:</span>
+        <div class="news-cat-pills" id="news-cat-pills">
+          <button class="news-cat-pill active" data-category="all">🌐 Tổng hợp (<span id="news-cat-all">0</span>)</button>
+          <button class="news-cat-pill cat-bull" data-category="bullish">📈 Tác động tăng giá (<span id="news-cat-bull">0</span>)</button>
+          <button class="news-cat-pill cat-bear" data-category="bearish">📉 Tác động giảm giá (<span id="news-cat-bear">0</span>)</button>
+          <button class="news-cat-pill cat-high" data-category="high_impact">⚡ Tin cực mạnh (<span id="news-cat-high">0</span>)</button>
+        </div>
+      </div>
+      <div class="news-bucket-pills" id="news-bucket-pills">
+        <button class="news-pill active" data-bucket="all"><span id="news-all-label">Tất cả</span> (<span id="news-cnt-all">0</span>)</button>
+        <button class="news-pill pill-hi" data-bucket="immediate">🔥 Ưu tiên cao (<span id="news-cnt-imm">0</span>)</button>
+        <button class="news-pill pill-std" data-bucket="standard">📌 Theo dõi (<span id="news-cnt-std">0</span>)</button>
+        <button class="news-pill pill-safe" data-bucket="safety_net">🛡️ Lưới an toàn (<span id="news-cnt-safe">0</span>)</button>
+      </div>
+      <div class="news-search-row">
+        <input type="text" id="news-search-input" class="search-input news-search-input" placeholder="Tìm theo mã cổ phiếu, doanh nghiệp hoặc từ khóa (vd: FPT, cổ tức, lãi suất)...">
+        <select id="news-sort-select" class="date-select news-sort-select">
+          <option value="score">Sắp xếp: Điểm tác động cao nhất</option>
+          <option value="time">Sắp xếp: Mới quét gần nhất</option>
+        </select>
+      </div>
+      <div class="news-schedule-hint" id="news-schedule-hint">⏰ Lịch quét tự động (Thứ 2 – Thứ 6, giờ VN, 5 lần/ngày): <b>08:15</b> (trước phiên) • <b>11:35</b> (nghỉ trưa) • <b>14:55</b> (sau đóng cửa) • <b>18:30</b> (công bố buổi tối) • <b>21:30</b> (tin Mỹ &amp; toàn cầu ban đêm).</div>
+    </section>
+
+    <section class="rank-card news-table-card">
+      <div class="news-table-wrap">
+        <table class="styled-table news-table">
+          <thead>
+            <tr>
+              <th style="width: 96px;">Điểm</th>
+              <th style="width: 120px;">Mức ưu tiên</th>
+              <th>Tiêu đề &amp; tóm tắt</th>
+              <th style="width: 125px;">Quét lúc</th>
+            </tr>
+          </thead>
+          <tbody id="news-table-body">
+            <tr><td colspan="4" style="text-align:center; color: var(--text-secondary); padding: 28px;">Chưa có dữ liệu. Bấm "Quét Tin Mới Ngay" để bắt đầu xây dựng chỉ mục.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="alert-panel" id="alert-panel" style="display: none;">
+    <div class="alert-head">
+      <b>🔔 Cảnh báo giá</b>
+      <button class="alert-close" id="alert-close" title="Đóng">✕</button>
+    </div>
+    <div class="alert-sub" id="alert-sub">Đang tải...</div>
+    <label class="alert-toggle">
+      <input type="checkbox" id="alert-notify-toggle">
+      <span class="alert-toggle-track"><span class="alert-toggle-knob"></span></span>
+      <span>Thông báo ra Windows</span>
+    </label>
+    <div class="alert-notify-note" id="alert-notify"></div>
+    <div id="alert-events"></div>
+    <div id="alert-watch"></div>
+    <div class="alert-help">Tiền để sẵn ở quỹ chỉ số (hoặc tiền mặt). Khi một mã còn cách giá mua khoảng 3%, máy báo để bạn chuẩn bị tiền và đặt lệnh LO mua ở đúng giá đó. Lệnh không khớp sau số phiên còn lại thì bỏ, đưa tiền về chỗ cũ. Với mã đang giữ, máy báo khi giá còn cách giá bán khoảng 3% và khi chạm giá bán.</div>
+  </div>
+
+  <div class="alert-panel holding-dialog" id="holding-dialog" style="display: none;">
+    <div class="alert-head">
+      <b id="holding-title">💼 Bạn đang giữ bao nhiêu?</b>
+      <button class="alert-close" id="holding-cancel" title="Đóng">✕</button>
+    </div>
+    <label class="holding-label" for="holding-price">Giá vốn trung bình (đ / cổ phiếu)</label>
+    <input class="holding-input" id="holding-price" inputmode="decimal" placeholder="ví dụ 25.300" autocomplete="off">
+    <label class="holding-label" for="holding-shares">Tổng số cổ phiếu đang có</label>
+    <input class="holding-input" id="holding-shares" inputmode="numeric" placeholder="ví dụ 1000" autocomplete="off">
+    <label class="holding-label" for="holding-buy-date">Ngày khớp lệnh mua (không bắt buộc — giúp tự cập nhật giá bán sau T+2)</label>
+    <input class="holding-input" id="holding-buy-date" type="date" autocomplete="off">
+    <div class="alert-sub" id="holding-preview"></div>
+    <div class="alert-actions">
+      <button class="alert-btn holding-save" id="holding-save">Lưu</button>
+      <button class="alert-btn" id="holding-remove">Không còn giữ mã này</button>
+    </div>
+    <div class="alert-help">Lưu trên máy chủ, dùng chung cho mọi máy mở trang này. Sau khi lưu, mô hình sẽ tự động cập nhật giá bán tối ưu theo diễn biến thực tế (mốc ngày khớp lệnh T+0 và tối trước khi hàng về T+2). Máy sẽ báo khi giá tới gần giá bán.</div>
+  </div>
+
+  <div class="notify-guide" id="notify-guide" style="display: none;">
+    <div class="notify-guide-arrow">⬆</div>
+    <div class="alert-head">
+      <b>Cách bật thông báo ra Windows</b>
+      <button class="alert-close" id="notify-guide-close" title="Đóng">✕</button>
+    </div>
+    <div id="notify-guide-body"></div>
+    <div class="alert-actions">
+      <button class="alert-btn holding-save" id="notify-guide-reload">🔄 Tải lại trang</button>
+    </div>
+  </div>
+
+  <div class="toast" id="app-toast"></div>
+
+  <script src="static/app.js?v=20261218_v33"></script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đăng Nhập • Cố Vấn Chứng Khoán AI (SSI iBoard)</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <script src="static/backend.js?v=20261218_v1"></script>
+
+  <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=2">
+  <link rel="alternate icon" type="image/x-icon" href="static/favicon.ico?v=2">
+  <link rel="icon" type="image/png" sizes="32x32" href="static/favicon.png?v=2">
+  <link rel="apple-touch-icon" href="static/favicon.png?v=2">
+  <link rel="shortcut icon" href="static/favicon.ico?v=2">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body {
+      background-color: #0a0d14;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .login-card {
+      background: #121824;
+      width: 100%;
+      max-width: 440px;
+      border: 1px solid #27354a;
+      border-radius: 16px;
+      padding: 40px 34px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      text-align: center;
+    }
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 58px;
+      height: 58px;
+      background: linear-gradient(135deg, #22c55e, #3b82f6);
+      border-radius: 16px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 20px rgba(34, 197, 94, 0.35);
+    }
+    .logo-badge svg {
+      width: 32px;
+      height: 32px;
+      fill: #ffffff;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 8px;
+      letter-spacing: -0.4px;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+    .form-group {
+      margin-bottom: 20px;
+      text-align: left;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .input-wrapper {
+      position: relative;
+    }
+    input[type="password"] {
+      width: 100%;
+      background: #182030;
+      border: 1px solid #2e3b52;
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-size: 16px;
+      color: #ffffff;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+    input[type="password"]:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+    .btn-submit {
+      width: 100%;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(34, 197, 94, 0.3);
+      transition: all 0.2s ease;
+      margin-top: 8px;
+    }
+    .btn-submit:hover {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      transform: translateY(-1px);
+    }
+    .btn-submit:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .error-msg {
+      display: none;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 18px;
+      text-align: left;
+    }
+    .footer-note {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-card">
+    <div class="logo-badge">
+      <svg viewBox="0 0 24 24">
+        <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/>
+      </svg>
+    </div>
+    <h1>Cố Vấn Chứng Khoán AI</h1>
+    <div class="subtitle">Bảng Điện SSI iBoard • Hệ Thống Tư Vấn Định Lượng V9</div>
+
+    <div id="error-box" class="error-msg"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label for="password">Mật Khẩu Truy Cập</label>
+        <div class="input-wrapper">
+          <input type="password" id="password" placeholder="Nhập mật khẩu..." required autofocus autocomplete="current-password">
+        </div>
+      </div>
+      <button type="submit" id="btn-submit" class="btn-submit">Vào Hệ Thống</button>
+    </form>
+
+    <div class="footer-note">
+      Bảo mật qua Tailscale Funnel & Google Antigravity
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('login-form');
+    const pwdInput = document.getElementById('password');
+    const errorBox = document.getElementById('error-box');
+    const submitBtn = document.getElementById('btn-submit');
+
+    // If already authenticated on GitHub Pages static shell, go straight to app
+    if (window.IS_STATIC_HOST && window.getAuthToken()) {
+      window.location.href = window.getHomeUrl();
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang xác thực...';
+
+      const password = pwdInput.value;
+
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+
+        const data = await res.json();
+        if (res.ok && data.success) {
+          if (data.token && window.setAuthToken) window.setAuthToken(data.token);
+          submitBtn.textContent = 'Thành công! Đang chuyển hướng...';
+          window.location.href = window.IS_STATIC_HOST
+            ? window.getHomeUrl()
+            : (data.redirect || window.getHomeUrl());
+        } else {
+          errorBox.textContent = data.detail || 'Mật khẩu không chính xác. Vui lòng thử lại!';
+          errorBox.style.display = 'block';
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Vào Hệ Thống';
+        }
+      } catch (err) {
+        errorBox.textContent = 'Lỗi kết nối máy chủ: ' + err.message;
+        errorBox.style.display = 'block';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Vào Hệ Thống';
+      }
+    });
+  </script>
+</body>
+</html>
