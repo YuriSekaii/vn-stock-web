@@ -72,7 +72,13 @@
   const _origFetch = window.fetch.bind(window);
   let activeBase = isStaticHost ? PRIMARY_API : appPrefix;
   let activeMode = isStaticHost ? "checking" : "direct";
-  let backupCloudflare = "";
+  let backupUrls = [];
+
+  function labelForBase(base) {
+    if (base === PRIMARY_API) return "tailscale";
+    if (base && base.includes("trycloudflare.com")) return "cloudflare";
+    return "backup";
+  }
 
   function updateRoutePill() {
     const pill = document.getElementById("backend-route-pill");
@@ -89,7 +95,12 @@
       pill.style.color = "#86efac";
     } else if (activeMode === "cloudflare") {
       pill.textContent = "⚡ Cloudflare";
-      pill.title = "Đang chạy tuyến dự phòng Cloudflare tốc độ cao. Bấm để thử lại Tailscale.";
+      pill.title = "Đang chạy tuyến dự phòng Cloudflare. Bấm để thử lại Tailscale.";
+      pill.style.borderColor = "rgba(56, 189, 248, 0.5)";
+      pill.style.color = "#7dd3fc";
+    } else if (activeMode === "backup") {
+      pill.textContent = "⚡ Dự Phòng";
+      pill.title = "Đang chạy tuyến dự phòng HTTPS ổn định. Bấm để thử lại Tailscale.";
       pill.style.borderColor = "rgba(56, 189, 248, 0.5)";
       pill.style.color = "#7dd3fc";
     } else {
@@ -97,9 +108,8 @@
     }
   }
 
-  async function fetchBackupUrl() {
+  async function fetchBackupUrls() {
     const bust = "?t=" + Date.now();
-    // Try GitHub raw first (updates within <5s of server restart), then same-origin url.json
     for (const u of [RAW_URL_JSON + bust, "./url.json" + bust]) {
       try {
         const ctrl = new AbortController();
@@ -108,14 +118,22 @@
         clearTimeout(tid);
         if (!r.ok) continue;
         const j = await r.json();
-        const cf = (j && typeof j.cloudflare === "string") ? j.cloudflare.replace(/\/+$/, "") : "";
-        if (cf && cf.startsWith("https://")) {
-          backupCloudflare = cf;
-          return cf;
+        const cand = [];
+        if (Array.isArray(j.backups)) cand.push(...j.backups);
+        if (typeof j.cloudflare === "string") cand.push(j.cloudflare);
+        if (typeof j.lhr === "string") cand.push(j.lhr);
+        const clean = Array.from(new Set(
+          cand
+            .map((s) => (typeof s === "string" ? s.trim().replace(/\/+$/, "") : ""))
+            .filter((s) => s.startsWith("https://") && s !== PRIMARY_API)
+        ));
+        if (clean.length > 0) {
+          backupUrls = clean;
+          return clean;
         }
       } catch (e) {}
     }
-    return backupCloudflare;
+    return backupUrls;
   }
 
   async function probeEndpoint(base, timeoutMs) {
@@ -140,23 +158,26 @@
     if (!isStaticHost) {
       return { base: appPrefix, mode: "direct" };
     }
-    const cfPromise = fetchBackupUrl();
+    const bkPromise = fetchBackupUrls();
     const tsOk = await probeEndpoint(PRIMARY_API, TAILSCALE_TIMEOUT_MS);
     if (tsOk) {
       activeBase = PRIMARY_API;
       activeMode = "tailscale";
-      cfPromise.catch(() => {});
+      bkPromise.catch(() => {});
       updateRoutePill();
       return { base: activeBase, mode: activeMode };
     }
-    const cf = await cfPromise;
-    if (cf && await probeEndpoint(cf, 5000)) {
-      activeBase = cf;
-      activeMode = "cloudflare";
-    } else {
-      activeBase = cf || PRIMARY_API;
-      activeMode = cf ? "cloudflare" : "tailscale";
+    const bks = await bkPromise;
+    for (const bk of bks) {
+      if (await probeEndpoint(bk, 5500)) {
+        activeBase = bk;
+        activeMode = labelForBase(bk);
+        updateRoutePill();
+        return { base: activeBase, mode: activeMode };
+      }
     }
+    activeBase = bks[0] || PRIMARY_API;
+    activeMode = labelForBase(activeBase);
     updateRoutePill();
     return { base: activeBase, mode: activeMode };
   }
@@ -165,18 +186,26 @@
 
   window.switchBackendMode = async function () {
     if (!isStaticHost) return;
-    if (!backupCloudflare) await fetchBackupUrl();
-    if (activeMode === "tailscale" && backupCloudflare) {
-      activeBase = backupCloudflare;
-      activeMode = "cloudflare";
+    if (!backupUrls.length) await fetchBackupUrls();
+    if (activeMode === "tailscale" && backupUrls.length) {
+      for (const bk of backupUrls) {
+        if (await probeEndpoint(bk, 5500)) {
+          activeBase = bk;
+          activeMode = labelForBase(bk);
+          updateRoutePill();
+          return;
+        }
+      }
+      activeBase = backupUrls[0];
+      activeMode = labelForBase(activeBase);
     } else {
       const ok = await probeEndpoint(PRIMARY_API, TAILSCALE_TIMEOUT_MS);
       if (ok) {
         activeBase = PRIMARY_API;
         activeMode = "tailscale";
-      } else if (backupCloudflare) {
-        activeBase = backupCloudflare;
-        activeMode = "cloudflare";
+      } else if (backupUrls.length) {
+        activeBase = backupUrls[0];
+        activeMode = labelForBase(activeBase);
       }
     }
     updateRoutePill();
@@ -220,15 +249,17 @@
         return res;
       } catch (err) {
         if (reqInit && reqInit.signal && reqInit.signal.aborted) throw err;
-        const alt = (tryBase === PRIMARY_API)
-          ? (backupCloudflare || await fetchBackupUrl())
-          : PRIMARY_API;
-        if (alt && alt !== tryBase) {
-          const res2 = await _origFetch(alt + input, reqInit);
-          activeBase = alt;
-          activeMode = (alt === PRIMARY_API) ? "tailscale" : "cloudflare";
-          updateRoutePill();
-          return res2;
+        const bks = backupUrls.length ? backupUrls : await fetchBackupUrls();
+        const alts = [PRIMARY_API, ...bks].filter((u) => u && u !== tryBase);
+        for (const alt of alts) {
+          try {
+            const res2 = await _origFetch(alt + input, reqInit);
+            if (res2.status >= 502 && res2.status <= 504) continue;
+            activeBase = alt;
+            activeMode = labelForBase(alt);
+            updateRoutePill();
+            return res2;
+          } catch (e2) {}
         }
         throw err;
       }
