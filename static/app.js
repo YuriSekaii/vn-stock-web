@@ -543,19 +543,43 @@ function renderStockDetail(data) {
     const buyEl = document.getElementById("kpi-buy-zone");
     const sellEl = document.getElementById("kpi-sell-target");
     if (buyEl) buyEl.innerHTML = ords.length > 1 ? lines(ords, "buy") : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : "Chờ điểm mua");
-    if (sellEl) sellEl.innerHTML = sells.length > 1 ? sells.map(x => `${plain(x.sell)} (mua ${plain(x.buy)})`).join("<br>")
-      : ords.length > 1 && !sells.length ? lines(ords, "sell")
-      : escapeHtml(sellMin > 0 ? fmtRange(sellMin, sellMax, plain) : "Theo dõi cản");
+    if (sellEl) {
+      if (sells.length > 1) {
+        const isRec = sells.some(x => x.recovery_mode);
+        sellEl.innerHTML = isRec
+          ? sells.map(x => `Mốc ${Number(x.n)} (50%): ${plain(x.sell)}`).join("<br>")
+          : sells.map(x => `${plain(x.sell)} (mua ${plain(x.buy)})`).join("<br>");
+      } else if (ords.length > 1 && !sells.length) {
+        sellEl.innerHTML = lines(ords, "sell");
+      } else {
+        sellEl.innerHTML = escapeHtml(sellMin > 0 ? fmtRange(sellMin, sellMax, plain) : "Theo dõi cản");
+      }
+    }
     safeSetText("kpi-stop-loss", stopLoss > 0 ? `Thủng ${stopLoss.toLocaleString('vi-VN')}` : `Bán sau ${holdDays || 20} phiên`);
     safeSetText("kpi-holding-days", `~${holdDays || 5} phiên`);
 
-    // Situational Price Forecast Strip
+    // Situational Price Forecast, Calibrated Direction & Stopping Zones, and Underwater Recovery Strip
     const fcEl = document.getElementById("card-forecast-strip");
     if (fcEl) {
-      if (fc && fc.situational) {
+      if (fc && (fc.situational || fc.direction || fc.stopping_zones || fc.recovery_exit)) {
         const pills = [];
-        if (fc.expected_floor_5d) pills.push(`<span class="fc-pill fc-floor">📉 Đáy 5p: <b>${plain(fc.expected_floor_5d)}đ</b></span>`);
-        if (fc.expected_ceil_20d) pills.push(`<span class="fc-pill fc-ceil">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
+        const sz = fc.stopping_zones || null;
+        if (sz && sz.floor_5d_min && sz.floor_5d_max) {
+          const zTxt = sz.floor_5d_min === sz.floor_5d_max
+            ? `${plain(sz.floor_5d_min)}đ`
+            : `${plain(sz.floor_5d_min)} – ${plain(sz.floor_5d_max)}đ`;
+          pills.push(`<span class="fc-pill fc-floor">📉 Vùng dừng giảm 5p: <b>${zTxt}</b></span>`);
+        } else if (fc.expected_floor_5d) {
+          pills.push(`<span class="fc-pill fc-floor">📉 Đáy 5p: <b>${plain(fc.expected_floor_5d)}đ</b></span>`);
+        }
+        if (sz && sz.ceil_20d_min && sz.ceil_20d_max) {
+          const zTxt = sz.ceil_20d_min === sz.ceil_20d_max
+            ? `${plain(sz.ceil_20d_min)}đ`
+            : `${plain(sz.ceil_20d_min)} – ${plain(sz.ceil_20d_max)}đ`;
+          pills.push(`<span class="fc-pill fc-ceil">📈 Vùng gặp cản 20p: <b>${zTxt}</b></span>`);
+        } else if (fc.expected_ceil_20d) {
+          pills.push(`<span class="fc-pill fc-ceil">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
+        }
         if (fc.next_day_low && fc.next_day_high) {
           pills.push(`<span class="fc-pill fc-day1">⏱️ Phiên tới: <b>${plain(fc.next_day_low)} – ${plain(fc.next_day_high)}đ</b></span>`);
         }
@@ -563,9 +587,56 @@ function renderStockDetail(data) {
           const stg = fc.dynamic_sell.stage === "T+2" ? "T+2" : "T+0";
           pills.push(`<span class="fc-pill fc-dyn">🔄 Bán động (${stg}): <b>${plain(fc.dynamic_sell.sell_price)}đ</b></span>`);
         }
+
+        // Calibrated Multi-Horizon Directional & Risk Bar (Pillar 1)
+        let dirHtml = "";
+        const dr = fc.direction || null;
+        if (dr) {
+          const tone = dr.tilt_tone === "up" ? "tone-up" : (dr.tilt_tone === "down" ? "tone-down" : "tone-neutral");
+          const dPills = [];
+          if (dr.tilt_label_vi) dPills.push(`<span class="fc-dir-badge ${tone}">${escapeHtml(dr.tilt_label_vi)}</span>`);
+          if (dr.p_up_1d != null) dPills.push(`<span class="fc-dir-item">Tăng 1p: <b>${dr.p_up_1d}%</b></span>`);
+          if (dr.p_up_5d != null) dPills.push(`<span class="fc-dir-item">Tăng 5p: <b>${dr.p_up_5d}%</b></span>`);
+          if (dr.p_up_20d != null) dPills.push(`<span class="fc-dir-item">Tăng 20p: <b>${dr.p_up_20d}%</b></span>`);
+          if (dr.p_reb5_5d != null) dPills.push(`<span class="fc-dir-item dir-up">Hồi ≥5% (5p): <b>${dr.p_reb5_5d}%</b></span>`);
+          if (dr.p_drop5_5d != null) dPills.push(`<span class="fc-dir-item dir-down">Giảm ≥5% (5p): <b>${dr.p_drop5_5d}%</b></span>`);
+          if (dr.p_sup_hold_5d != null) dPills.push(`<span class="fc-dir-item">Giữ hỗ trợ 5p: <b>${dr.p_sup_hold_5d}%</b></span>`);
+          if (dr.p_floor_hit_5d != null && dr.p_floor_hit_5d >= 12) {
+            dPills.push(`<span class="fc-dir-item dir-down">Nguy cơ sàn 5p: <b>${dr.p_floor_hit_5d}%</b></span>`);
+          }
+          const llNote = dr.low_liquidity_fallback ? `<span class="fc-dir-ll">⚠️ Thanh khoản thấp (tham khảo)</span>` : "";
+          dirHtml = `<div class="fc-dir-row">${dPills.join("")}${llNote}</div>`;
+        }
+
+        // Underwater / Deep-Drop Recovery Exit Card (Pillar 3)
+        let recHtml = "";
+        const rx = fc.recovery_exit || null;
+        if (rx && rx.active) {
+          const isCut = rx.mode === "CUT_NOW";
+          const cls = isCut ? "fc-rec-box rec-cut" : "fc-rec-box rec-wait";
+          let planLine = "";
+          if (isCut) {
+            const bRef = rx.expected_peak_20d_price > rx.current_price
+              ? ` • Nhịp nảy tham khảo 20p: <b>${plain(rx.expected_peak_20d_price)}đ</b>` : "";
+            planLine = `Ưu tiên bán hạ tỷ trọng quanh <b>${plain(rx.current_price)}đ</b>${bRef}`;
+          } else if (rx.mode === "SCALE_OUT_2T" && rx.target2_price > rx.target1_price) {
+            planLine = `Mốc 1 (50%): <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, lỗ còn ${rx.loss_at_t1_pct}%) `
+              + `• Mốc 2 (50%): <b>${plain(rx.target2_price)}đ</b> (+${rx.target2_gain_pct}%, ~${rx.fill_prob_2_pct}% khớp, lỗ còn ${rx.loss_at_t2_pct}%)`;
+          } else {
+            planLine = `Mốc bán hồi 20p: <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, giảm lỗ về ${rx.loss_at_t1_pct}%)`;
+          }
+          const oldCmp = rx.old_naive_target ? `<div class="fc-rec-sub">Mức bán cũ theo giá vốn (${plain(rx.old_naive_target)}đ) quá xa — đã tối ưu lại theo lịch sử hồi thực tế 20 phiên (tham khảo 40p: ${plain(rx.h40_target1_price)}đ).</div>` : "";
+          const llWarn = rx.low_liquidity_warning ? `<div class="fc-rec-warn">⚠️ Thanh khoản thấp: chia nhỏ lệnh bán dần vào phiên xanh/có lực mua, không bán tháo lệnh sàn.</div>` : "";
+          recHtml = `<div class="${cls}">
+            <div class="fc-rec-head">🛡️ XỬ LÝ MÃ ĐANG LỖ (${rx.drawdown_pct}%): <b>${escapeHtml(rx.action_vi || "")}</b></div>
+            <div class="fc-rec-plan">${planLine}</div>
+            ${oldCmp}${llWarn}
+          </div>`;
+        }
+
         const noteHtml = fc.market_note_vi ? `<div class="fc-note">🌍 ${escapeHtml(fc.market_note_vi)}</div>` : "";
-        fcEl.innerHTML = `<div class="fc-pills">${pills.join("")}</div>${noteHtml}`;
-        fcEl.style.display = pills.length || noteHtml ? "block" : "none";
+        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (pills.length || dirHtml || recHtml || noteHtml) ? "block" : "none";
       } else {
         fcEl.style.display = "none";
       }
