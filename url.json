@@ -1,11 +1,11 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://demand-wheels-years-salaries.trycloudflare.com",
-  "lhr": "https://28de8398ecc9db.app.lhr.life",
+  "lhr": "https://4ccd5f564272ba.app.lhr.life",
   "backups": [
     "https://demand-wheels-years-salaries.trycloudflare.com",
-    "https://28de8398ecc9db.app.lhr.life"
+    "https://4ccd5f564272ba.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
-  "updated_at": "2026-12-20 08:54:25"
+  "updated_at": "2026-12-20 09:01:15"
 }
