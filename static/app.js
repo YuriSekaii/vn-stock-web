@@ -2117,7 +2117,7 @@ function renderNews(data) {
         const list = ords.length > 1
           ? `<ul>${ords.map(o => `<li><b>Lệnh ${Number(o.n)}: ${fmtVnd(o.buy)}</b> — chờ giá điều chỉnh về vùng này để mua từng phần.</li>`).join("")}</ul>`
           : `<p>Giá gợi ý hiện tại: <b>${fmtVnd(adv.buy_zone_min || adv.buy_zone_max)}</b>.</p>`;
-        const supP = d && d.p_sup_hold_5d != null ? Number(d.p_sup_hold_5d) : null;
+        const supP = dr && dr.p_sup_hold_5d != null ? Number(dr.p_sup_hold_5d) : null;
         const supSh = fc && fc.sup_hold_shift_near != null ? Number(fc.sup_hold_shift_near) : 0;
         let supNote = "";
         if (supP != null && Math.abs(supSh) >= 0.02) {
