@@ -1,10 +1,11 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
-  "cloudflare": "",
+  "cloudflare": "https://cork-immunology-actor-portland.trycloudflare.com",
   "lhr": "https://3ceadc86fdf910.app.lhr.life",
   "backups": [
+    "https://cork-immunology-actor-portland.trycloudflare.com",
     "https://3ceadc86fdf910.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
-  "updated_at": "2026-12-20 18:25:50"
+  "updated_at": "2026-12-20 18:25:59"
 }
