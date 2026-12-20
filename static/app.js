@@ -2117,10 +2117,18 @@ function renderNews(data) {
         const list = ords.length > 1
           ? `<ul>${ords.map(o => `<li><b>Lệnh ${Number(o.n)}: ${fmtVnd(o.buy)}</b> — chờ giá điều chỉnh về vùng này để mua từng phần.</li>`).join("")}</ul>`
           : `<p>Giá gợi ý hiện tại: <b>${fmtVnd(adv.buy_zone_min || adv.buy_zone_max)}</b>.</p>`;
+        const supP = d && d.p_sup_hold_5d != null ? Number(d.p_sup_hold_5d) : null;
+        const supSh = fc && fc.sup_hold_shift_near != null ? Number(fc.sup_hold_shift_near) : 0;
+        let supNote = "";
+        if (supP != null && Math.abs(supSh) >= 0.02) {
+          supNote = supSh < 0
+            ? `<p>Xác suất <b>giữ vùng hỗ trợ 5 phiên đang cao (${Math.round(supP)}%)</b>, nên hệ thống tự động nâng nhẹ <b>Lệnh 1</b> lên gần hơn để bạn dễ khớp khi giá chỉnh nông, còn <b>Lệnh 2</b> vẫn giữ sâu làm lưới an toàn.</p>`
+            : `<p>Xác suất <b>giữ vùng hỗ trợ 5 phiên đang yếu (${Math.round(supP)}%)</b>, nên hệ thống tự động hạ <b>Lệnh 1</b> xuống sâu hơn để bạn tránh mua sớm khi giá còn rơi.</p>`;
+        }
         return {
           title: "🎯 Vùng Mua (Giá chờ mua)",
-          body: `<p>Đây là mức giá <b>rẻ hơn giá hiện tại</b> để bạn đặt lệnh chờ mua, tránh mua đuổi khi giá đang tăng nóng.</p>
-            ${list}
+          body: `<p>Đây là mức giá <b>rẻ hơn giá hiện tại</b> để bạn đặt lệnh chờ mua theo nhịp thị trường chung, tránh mua đuổi khi giá đang tăng nóng.</p>
+            ${list}${supNote}
             <div class="help-tip"><b>Cách làm:</b> Chia tiền thành 2 lệnh chờ mua (Lệnh 1 gần hơn, Lệnh 2 sâu hơn). Nếu giá chỉ chạm Lệnh 1 thì khớp Lệnh 1; nếu giảm thêm mới khớp tiếp Lệnh 2 để có giá vốn tốt hơn.</div>`
         };
       }
