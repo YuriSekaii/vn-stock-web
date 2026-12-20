@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="static/favicon.png?v=2">
   <link rel="shortcut icon" href="static/favicon.ico?v=2">
 
-  <link rel="stylesheet" href="static/style.css?v=20261218_v33">
+  <link rel="stylesheet" href="static/style.css?v=20261220_v34">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -143,20 +143,20 @@
 
           <!-- KPI Grid -->
           <div class="kpi-grid">
-            <div class="kpi-box">
-              <div class="kpi-title">🎯 Vùng Mua</div>
+            <div class="kpi-box" data-help="kpi-buy" tabindex="0">
+              <div class="kpi-title">🎯 Vùng Mua <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="kpi-value color-up" id="kpi-buy-zone">--</div>
             </div>
-            <div class="kpi-box">
-              <div class="kpi-title">🚀 Mục Tiêu Bán</div>
+            <div class="kpi-box" data-help="kpi-sell" tabindex="0">
+              <div class="kpi-title">🚀 Mục Tiêu Bán <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="kpi-value color-ceiling" id="kpi-sell-target">--</div>
             </div>
-            <div class="kpi-box">
-              <div class="kpi-title">🛡️ Cắt Lỗ</div>
+            <div class="kpi-box" data-help="kpi-stop" tabindex="0">
+              <div class="kpi-title">🛡️ Cắt Lỗ <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="kpi-value color-down" id="kpi-stop-loss">--</div>
             </div>
-            <div class="kpi-box">
-              <div class="kpi-title">⏱️ Nắm Giữ</div>
+            <div class="kpi-box" data-help="kpi-hold" tabindex="0">
+              <div class="kpi-title">⏱️ Nắm Giữ <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="kpi-value" style="color: #60a5fa;" id="kpi-holding-days">--</div>
             </div>
           </div>
@@ -448,6 +448,6 @@
 
   <div class="toast" id="app-toast"></div>
 
-  <script src="static/app.js?v=20261218_v33"></script>
+  <script src="static/app.js?v=20261220_v34"></script>
 </body>
 </html>

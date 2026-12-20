@@ -568,24 +568,24 @@ function renderStockDetail(data) {
           const zTxt = sz.floor_5d_min === sz.floor_5d_max
             ? `${plain(sz.floor_5d_min)}đ`
             : `${plain(sz.floor_5d_min)} – ${plain(sz.floor_5d_max)}đ`;
-          pills.push(`<span class="fc-pill fc-floor">📉 Vùng dừng giảm 5p: <b>${zTxt}</b></span>`);
+          pills.push(`<span class="fc-pill fc-floor" data-help="fc-floor" tabindex="0">📉 Vùng dừng giảm 5p: <b>${zTxt}</b></span>`);
         } else if (fc.expected_floor_5d) {
-          pills.push(`<span class="fc-pill fc-floor">📉 Đáy 5p: <b>${plain(fc.expected_floor_5d)}đ</b></span>`);
+          pills.push(`<span class="fc-pill fc-floor" data-help="fc-floor" tabindex="0">📉 Đáy 5p: <b>${plain(fc.expected_floor_5d)}đ</b></span>`);
         }
         if (sz && sz.ceil_20d_min && sz.ceil_20d_max) {
           const zTxt = sz.ceil_20d_min === sz.ceil_20d_max
             ? `${plain(sz.ceil_20d_min)}đ`
             : `${plain(sz.ceil_20d_min)} – ${plain(sz.ceil_20d_max)}đ`;
-          pills.push(`<span class="fc-pill fc-ceil">📈 Vùng gặp cản 20p: <b>${zTxt}</b></span>`);
+          pills.push(`<span class="fc-pill fc-ceil" data-help="fc-ceil" tabindex="0">📈 Vùng gặp cản 20p: <b>${zTxt}</b></span>`);
         } else if (fc.expected_ceil_20d) {
-          pills.push(`<span class="fc-pill fc-ceil">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
+          pills.push(`<span class="fc-pill fc-ceil" data-help="fc-ceil" tabindex="0">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
         }
         if (fc.next_day_low && fc.next_day_high) {
-          pills.push(`<span class="fc-pill fc-day1">⏱️ Phiên tới: <b>${plain(fc.next_day_low)} – ${plain(fc.next_day_high)}đ</b></span>`);
+          pills.push(`<span class="fc-pill fc-day1" data-help="fc-day1" tabindex="0">⏱️ Phiên tới: <b>${plain(fc.next_day_low)} – ${plain(fc.next_day_high)}đ</b></span>`);
         }
         if (fc.dynamic_sell && fc.dynamic_sell.sell_price) {
           const stg = fc.dynamic_sell.stage === "T+2" ? "T+2" : "T+0";
-          pills.push(`<span class="fc-pill fc-dyn">🔄 Bán động (${stg}): <b>${plain(fc.dynamic_sell.sell_price)}đ</b></span>`);
+          pills.push(`<span class="fc-pill fc-dyn" data-help="fc-dyn" tabindex="0">🔄 Bán động (${stg}): <b>${plain(fc.dynamic_sell.sell_price)}đ</b></span>`);
         }
 
         // Calibrated Multi-Horizon Directional & Risk Bar (Pillar 1)
@@ -594,17 +594,17 @@ function renderStockDetail(data) {
         if (dr) {
           const tone = dr.tilt_tone === "up" ? "tone-up" : (dr.tilt_tone === "down" ? "tone-down" : "tone-neutral");
           const dPills = [];
-          if (dr.tilt_label_vi) dPills.push(`<span class="fc-dir-badge ${tone}">${escapeHtml(dr.tilt_label_vi)}</span>`);
-          if (dr.p_up_1d != null) dPills.push(`<span class="fc-dir-item">Tăng 1p: <b>${dr.p_up_1d}%</b></span>`);
-          if (dr.p_up_5d != null) dPills.push(`<span class="fc-dir-item">Tăng 5p: <b>${dr.p_up_5d}%</b></span>`);
-          if (dr.p_up_20d != null) dPills.push(`<span class="fc-dir-item">Tăng 20p: <b>${dr.p_up_20d}%</b></span>`);
-          if (dr.p_reb5_5d != null) dPills.push(`<span class="fc-dir-item dir-up">Hồi ≥5% (5p): <b>${dr.p_reb5_5d}%</b></span>`);
-          if (dr.p_drop5_5d != null) dPills.push(`<span class="fc-dir-item dir-down">Giảm ≥5% (5p): <b>${dr.p_drop5_5d}%</b></span>`);
-          if (dr.p_sup_hold_5d != null) dPills.push(`<span class="fc-dir-item">Giữ hỗ trợ 5p: <b>${dr.p_sup_hold_5d}%</b></span>`);
+          if (dr.tilt_label_vi) dPills.push(`<span class="fc-dir-badge ${tone}" data-help="fc-tilt" tabindex="0">${escapeHtml(dr.tilt_label_vi)}</span>`);
+          if (dr.p_up_1d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-up1" tabindex="0">Tăng 1p: <b>${dr.p_up_1d}%</b></span>`);
+          if (dr.p_up_5d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-up5" tabindex="0">Tăng 5p: <b>${dr.p_up_5d}%</b></span>`);
+          if (dr.p_up_20d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-up20" tabindex="0">Tăng 20p: <b>${dr.p_up_20d}%</b></span>`);
+          if (dr.p_reb5_5d != null) dPills.push(`<span class="fc-dir-item dir-up" data-help="fc-reb5" tabindex="0">Hồi ≥5% (5p): <b>${dr.p_reb5_5d}%</b></span>`);
+          if (dr.p_drop5_5d != null) dPills.push(`<span class="fc-dir-item dir-down" data-help="fc-drop5" tabindex="0">Giảm ≥5% (5p): <b>${dr.p_drop5_5d}%</b></span>`);
+          if (dr.p_sup_hold_5d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-sup" tabindex="0">Giữ hỗ trợ 5p: <b>${dr.p_sup_hold_5d}%</b></span>`);
           if (dr.p_floor_hit_5d != null && dr.p_floor_hit_5d >= 12) {
-            dPills.push(`<span class="fc-dir-item dir-down">Nguy cơ sàn 5p: <b>${dr.p_floor_hit_5d}%</b></span>`);
+            dPills.push(`<span class="fc-dir-item dir-down" data-help="fc-flr-hit" tabindex="0">Nguy cơ sàn 5p: <b>${dr.p_floor_hit_5d}%</b></span>`);
           }
-          const llNote = dr.low_liquidity_fallback ? `<span class="fc-dir-ll">⚠️ Thanh khoản thấp (tham khảo)</span>` : "";
+          const llNote = dr.low_liquidity_fallback ? `<span class="fc-dir-ll" data-help="fc-ll" tabindex="0">⚠️ Thanh khoản thấp (tham khảo)</span>` : "";
           dirHtml = `<div class="fc-dir-row">${dPills.join("")}${llNote}</div>`;
         }
 
@@ -627,8 +627,8 @@ function renderStockDetail(data) {
           }
           const oldCmp = rx.old_naive_target ? `<div class="fc-rec-sub">Mức bán cũ theo giá vốn (${plain(rx.old_naive_target)}đ) quá xa — đã tối ưu lại theo lịch sử hồi thực tế 20 phiên (tham khảo 40p: ${plain(rx.h40_target1_price)}đ).</div>` : "";
           const llWarn = rx.low_liquidity_warning ? `<div class="fc-rec-warn">⚠️ Thanh khoản thấp: chia nhỏ lệnh bán dần vào phiên xanh/có lực mua, không bán tháo lệnh sàn.</div>` : "";
-          recHtml = `<div class="${cls}">
-            <div class="fc-rec-head">🛡️ XỬ LÝ MÃ ĐANG LỖ (${rx.drawdown_pct}%): <b>${escapeHtml(rx.action_vi || "")}</b></div>
+          recHtml = `<div class="${cls}" data-help="fc-rec" tabindex="0">
+            <div class="fc-rec-head">🛡️ XỬ LÝ MÃ ĐANG LỖ (${rx.drawdown_pct}%): <b>${escapeHtml(rx.action_vi || "")}</b> <span class="help-dot" aria-hidden="true">?</span></div>
             <div class="fc-rec-plan">${planLine}</div>
             ${oldCmp}${llWarn}
           </div>`;
@@ -641,6 +641,7 @@ function renderStockDetail(data) {
         fcEl.style.display = "none";
       }
     }
+    window._lastHelpCtx = { adv, fc, meta };
 
     // Summary Banner
     const tSafe = coded ? (adv.recommended_position_pct ?? 0) > 0 : (adv.t_plus_2_5_safe ?? true);
@@ -2089,3 +2090,290 @@ function renderNews(data) {
     </tr>`;
   }).join("");
 }
+
+/* ================= Interactive Click / 5s-Hover Help Popover ================= */
+(function initHelpPopovers() {
+  const HOVER_DELAY_MS = 5000;
+  let pop = null;
+  let activeEl = null;
+  let hoverTimer = null;
+
+  const fmtVnd = v => (Number(v) > 0 ? `${Number(v).toLocaleString("vi-VN")}đ` : "--");
+
+  function buildHelpContent(key) {
+    const ctx = window._lastHelpCtx || {};
+    const adv = ctx.adv || {};
+    const fc = ctx.fc || {};
+    const dr = fc.direction || {};
+    const sz = fc.stopping_zones || {};
+    const rx = fc.recovery_exit || null;
+    const ords = Array.isArray(adv.orders) ? adv.orders : [];
+    const sells = Array.isArray(adv.sells) ? adv.sells : [];
+    const holdDays = Number(adv.expected_holding_days) || 20;
+    const stopLoss = Number(adv.stop_loss_price) || 0;
+
+    switch (key) {
+      case "kpi-buy": {
+        const list = ords.length > 1
+          ? `<ul>${ords.map(o => `<li><b>Lệnh ${Number(o.n)}: ${fmtVnd(o.buy)}</b> — chờ giá điều chỉnh về vùng này để mua từng phần.</li>`).join("")}</ul>`
+          : `<p>Giá gợi ý hiện tại: <b>${fmtVnd(adv.buy_zone_min || adv.buy_zone_max)}</b>.</p>`;
+        return {
+          title: "🎯 Vùng Mua (Giá chờ mua)",
+          body: `<p>Đây là mức giá <b>rẻ hơn giá hiện tại</b> để bạn đặt lệnh chờ mua, tránh mua đuổi khi giá đang tăng nóng.</p>
+            ${list}
+            <div class="help-tip"><b>Cách làm:</b> Chia tiền thành 2 lệnh chờ mua (Lệnh 1 gần hơn, Lệnh 2 sâu hơn). Nếu giá chỉ chạm Lệnh 1 thì khớp Lệnh 1; nếu giảm thêm mới khớp tiếp Lệnh 2 để có giá vốn tốt hơn.</div>`
+        };
+      }
+      case "kpi-sell": {
+        if (rx && rx.active && rx.mode === "CUT_NOW") {
+          return {
+            title: "🚀 Mục Tiêu Bán (Đang ở chế độ cắt lỗ)",
+            body: `<p>Mã này đang lỗ sâu và xác suất hồi ngắn hạn yếu, nên hệ thống ưu tiên bán hạ tỷ trọng quanh <b>${fmtVnd(rx.current_price)}</b> để bảo toàn vốn.</p>
+              ${rx.expected_peak_20d_price > rx.current_price ? `<p>Nếu có nhịp nảy trong 20 phiên tới, vùng tham khảo là <b>${fmtVnd(rx.expected_peak_20d_price)}</b>.</p>` : ""}
+              <div class="help-tip"><b>Cách làm:</b> Bán dần vào các phiên xanh có lực mua, tránh để một khoản lỗ vừa biến thành lỗ nặng.</div>`
+          };
+        }
+        if (rx && rx.active && rx.mode === "SCALE_OUT_2T" && rx.target2_price > rx.target1_price) {
+          return {
+            title: "🚀 Mục Tiêu Bán (Chia 2 mốc bán hồi)",
+            body: `<p>Thay vì chờ giá về tận giá vốn cũ rất xa, bạn chia đôi số cổ phiếu đang giữ để bán khi giá hồi lên:</p>
+              <ul>
+                <li><b>Mốc 1 (bán 50%): ${fmtVnd(rx.target1_price)}</b> — dễ khớp hơn (~${rx.fill_prob_1_pct}% cơ hội trong 20 phiên).</li>
+                <li><b>Mốc 2 (bán 50%): ${fmtVnd(rx.target2_price)}</b> — kỳ vọng cao hơn (~${rx.fill_prob_2_pct}% cơ hội).</li>
+              </ul>
+              <div class="help-tip"><b>Cách làm:</b> Đặt sẵn 2 lệnh bán giới hạn ở Mốc 1 và Mốc 2 để không bỏ lỡ nhịp hồi ngắn.</div>`
+          };
+        }
+        let lowP = 0, highP = 0, lowLbl = "Lệnh 2", highLbl = "Lệnh 1";
+        if (sells.length > 1) {
+          const vals = sells.map(x => Number(x.sell) || 0).filter(Boolean).sort((a, b) => a - b);
+          lowP = vals[0]; highP = vals[vals.length - 1];
+        } else if (ords.length > 1) {
+          const vals = ords.map(x => Number(x.sell) || 0).filter(Boolean).sort((a, b) => a - b);
+          lowP = vals[0]; highP = vals[vals.length - 1];
+        }
+        const pairTxt = (lowP > 0 && highP > lowP)
+          ? `<p>Hai mốc bán hiện tại: <b>${lowLbl} (${fmtVnd(lowP)})</b> ở thấp hơn và <b>${highLbl} (${fmtVnd(highP)})</b> ở cao hơn.</p>
+             <ul>
+               <li><b>Khi giá tăng vượt qua ${fmtVnd(lowP)} (${lowLbl}):</b> bạn <b>chưa vội bán ngay</b> mà chờ giá đi tiếp lên <b>${fmtVnd(highP)} (${highLbl})</b>.</li>
+               <li><b>Nếu giá vượt ${fmtVnd(lowP)} rồi quay đầu rơi lại:</b> bạn <b>bán ngay quanh ${fmtVnd(lowP)}</b> để giữ phần lãi, không để mất lãi.</li>
+               <li><b>Nếu giá giữ vững và tăng tiếp:</b> chốt lời tại <b>${fmtVnd(highP)} (${highLbl})</b>.</li>
+             </ul>
+             <div class="help-tip"><b>Mẹo nhỏ:</b> Nếu bạn theo dõi bảng điện trực tiếp, cho giá dao động nhẹ 1–2 bước giá quanh ${fmtVnd(lowP)} rồi mới quyết định để tránh bị rung rủ sớm.</div>`
+          : `<p>Mục tiêu bán gợi ý: <b>${fmtVnd(adv.sell_target_min || adv.sell_target_max)}</b>.</p>
+             <div class="help-tip"><b>Cách làm:</b> Khi hàng đã về tài khoản (đủ T+2.5), có thể đặt sẵn lệnh bán giới hạn ở vùng giá này.</div>`;
+        return { title: "🚀 Mục Tiêu Bán (Cách chốt lời)", body: pairTxt };
+      }
+      case "kpi-stop":
+        return {
+          title: "🛡️ Cắt Lỗ / Giới Hạn Thời Gian",
+          body: stopLoss > 0
+            ? `<p>Nếu giá giảm xuyên xuống dưới <b>${fmtVnd(stopLoss)}</b>, bạn nên bán ra để hạn chế lỗ thêm.</p>
+               <div class="help-tip"><b>Vì sao quan trọng:</b> Cắt lỗ sớm khi mới âm nhẹ giúp bạn giữ được vốn để tìm mã khỏe hơn, tránh kẹp hàng lâu.</div>`
+            : `<p><b>Bán sau ${holdDays} phiên</b> nghĩa là: nếu đã giữ đủ khoảng <b>${holdDays} ngày giao dịch</b> (~1 tháng, không tính thứ 7 và Chủ nhật) mà giá vẫn không đạt mục tiêu bán, bạn nên chủ động bán ra để không bị chôn vốn.</p>
+               <div class="help-tip"><b>Lưu ý:</b> Bạn không cần đợi đúng ngày thứ ${holdDays} nếu giá đã chạm mục tiêu bán sớm hơn.</div>`
+        };
+      case "kpi-hold":
+        return {
+          title: "⏱️ Thời Gian Nắm Giữ Dự Kiến",
+          body: `<p><b>~${holdDays} phiên</b> là số ngày mở cửa sàn dự kiến để cổ phiếu đi từ vùng mua lên vùng bán (khoảng ${Math.max(1, Math.round(holdDays / 5))} tuần).</p>
+            <div class="help-tip"><b>Lưu ý T+2.5:</b> Ở chứng khoán Việt Nam, cổ phiếu mua xong phải chờ đến chiều ngày thứ 3 mới được phép bán.</div>`
+        };
+      case "fc-floor":
+        return {
+          title: "📉 Vùng Dừng Giảm 5 Phiên",
+          body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà giảm sẽ chững lại trong 5 phiên tới (${sz.floor_5d_min ? `<b>${fmtVnd(sz.floor_5d_min)} – ${fmtVnd(sz.floor_5d_max)}</b>` : "tính từ dữ liệu lịch sử"}).</p>
+            <div class="help-tip"><b>Cách dùng:</b> Dùng để ước lượng điểm hỗ trợ gần. Nếu muốn chờ mua, bạn nên kiên nhẫn gần vùng này thay vì mua vội giá cao.</div>`
+        };
+      case "fc-ceil":
+        return {
+          title: "📈 Vùng Gặp Cản 20 Phiên",
+          body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà tăng sẽ gặp lực bán mạnh trong 20 phiên tới (${sz.ceil_20d_min ? `<b>${fmtVnd(sz.ceil_20d_min)} – ${fmtVnd(sz.ceil_20d_max)}</b>` : "tính từ lịch sử"}).</p>
+            <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
+        };
+      case "fc-day1":
+        return {
+          title: "⏱️ Biên Độ Dự Kiến Phiên Tới",
+          body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất có thể dao động trong <b>1 phiên giao dịch tiếp theo</b>: <b>${fmtVnd(fc.next_day_low)} – ${fmtVnd(fc.next_day_high)}</b>.</p>
+            <div class="help-tip"><b>Cách dùng:</b> Giúp bạn biết mức giá đặt mua hoặc bán trong ngày có hợp lý hay quá xa thực tế.</div>`
+        };
+      case "fc-dyn":
+        return {
+          title: "🔄 Giá Bán Động (T+0 / T+2)",
+          body: `<p>Đây là giá bán được hệ thống tự tính lại dựa trên biến động thực tế kể từ lúc mua để linh hoạt chốt lời sớm khi thị trường thay đổi.</p>`
+        };
+      case "fc-tilt":
+        return {
+          title: `Xu Hướng Ngắn Hạn: ${escapeHtml(dr.tilt_label_vi || "")}`,
+          body: `<p>Nhãn này tóm tắt nhanh nghiêng hướng chung của cổ phiếu trong ngắn hạn dựa trên các xác suất bên cạnh.</p>
+            <ul>
+              <li><b>Màu xanh:</b> nghiêng tăng, lực mua tốt hơn.</li>
+              <li><b>Màu vàng:</b> đi ngang, chưa rõ xu hướng.</li>
+              <li><b>Màu đỏ:</b> nghiêng giảm hoặc rủi ro cao — nên thận trọng.</li>
+            </ul>`
+        };
+      case "fc-up1":
+        return {
+          title: "Tăng 1p (Xác suất tăng phiên tới)",
+          body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới cao hơn hôm nay (và <b>${(100 - Number(dr.p_up_1d)).toFixed(1)}%</b> cơ hội đi ngang hoặc giảm).</p>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Trên 50% là nghiêng tăng; gần 50% là giằng co 50/50; dưới 50% là nghiêng giảm.</div>`
+        };
+      case "fc-up5":
+        return {
+          title: "Tăng 5p (Xác suất tăng sau 1 tuần)",
+          body: `<p>Hiện là <b>${dr.p_up_5d}%</b> — cơ hội giá đóng cửa sau <b>5 phiên giao dịch</b> (~1 tuần) cao hơn hôm nay.</p>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Con số này được hiệu chỉnh thực tế (thường nằm quanh 38%–62%) để không tự tin ảo.</div>`
+        };
+      case "fc-up20":
+        return {
+          title: "Tăng 20p (Xác suất tăng sau 1 tháng)",
+          body: `<p>Hiện là <b>${dr.p_up_20d}%</b> — cơ hội giá đóng cửa sau <b>20 phiên giao dịch</b> (~1 tháng) cao hơn hôm nay.</p>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Thời gian càng dài càng khó đoán; dùng kết hợp với vùng gặp cản 20p và xu hướng thị trường.</div>`
+        };
+      case "fc-reb5":
+        return {
+          title: "Hồi ≥5% (5p) — Cơ hội bật tăng",
+          body: `<p>Hiện là <b>${dr.p_reb5_5d}%</b> — trong <b>5 phiên tới</b>, có khoảng ${dr.p_reb5_5d}% cơ hội cổ phiếu <b>có lúc chạm mức tăng từ +5% trở lên</b> so với giá hôm nay.</p>
+            <div class="help-tip"><b>Lưu ý:</b> Chỉ cần chạm trong phiên là tính, không bắt buộc đóng cửa vẫn giữ được +5%.</div>`
+        };
+      case "fc-drop5":
+        return {
+          title: "Giảm ≥5% (5p) — Rủi ro rớt giá",
+          body: `<p>Hiện là <b>${dr.p_drop5_5d}%</b> — trong <b>5 phiên tới</b>, có khoảng ${dr.p_drop5_5d}% cơ hội cổ phiếu <b>có lúc rơi từ -5% trở xuống</b> so với giá hôm nay.</p>
+            <div class="help-tip"><b>Cách dùng:</b> Con số này càng cao thì càng dễ bị rung lắc mạnh; không nên vội mua sớm ở giá cao.</div>`
+        };
+      case "fc-sup":
+        return {
+          title: "Giữ Hỗ Trợ 5p — Độ bền vùng đáy",
+          body: `<p>Hiện là <b>${dr.p_sup_hold_5d}%</b> — xác suất cổ phiếu <b>không bị thủng vùng đáy hỗ trợ gần nhất</b> trong 5 phiên tới.</p>
+            <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (80%–95%+) cho thấy vùng đỡ giá khá cứng; tỷ lệ thấp nghĩa là dễ xuyên đáy xuống sâu hơn.</div>`
+        };
+      case "fc-flr-hit":
+        return {
+          title: "Nguy Cơ Sàn 5p",
+          body: `<p>Hiện là <b>${dr.p_floor_hit_5d}%</b> — xác suất cổ phiếu có ít nhất một lần chạm <b>giá sàn</b> trong 5 phiên tới. Đây là mức cảnh báo rủi ro cao.</p>`
+        };
+      case "fc-ll":
+        return {
+          title: "⚠️ Thanh Khoản Thấp",
+          body: `<p>Mã này mỗi ngày có rất ít người mua/bán, nên giá dễ nhảy mạnh và khó khớp lệnh lớn.</p>
+            <div class="help-tip"><b>Cách xử lý:</b> Nếu cần bán, hãy chia nhỏ lệnh bán dần vào phiên xanh có lực mua, tuyệt đối không đặt bán tháo lệnh sàn.</div>`
+        };
+      case "fc-rec": {
+        if (!rx) return null;
+        if (rx.mode === "CUT_NOW") {
+          return {
+            title: "🛡️ Giải thích kế hoạch xử lý lỗ (Cắt lỗ)",
+            body: `<p>Bạn đang lỗ <b>${rx.drawdown_pct}%</b>. Theo dữ liệu hồi phục thực tế của thị trường, tiếp tục ôm toàn bộ mã này đang bất lợi hơn so với hạ tỷ trọng sớm.</p>
+              <ul>
+                <li><b>Giá ưu tiên xử lý:</b> quanh <b>${fmtVnd(rx.current_price)}</b>.</li>
+                ${rx.expected_peak_20d_price > rx.current_price ? `<li><b>Nhịp nảy tham khảo 20p (${fmtVnd(rx.expected_peak_20d_price)}):</b> mức hồi ngắn hạn có thể canh nếu chưa muốn bán ngay.</li>` : ""}
+                ${rx.h40_target1_price ? `<li><b>Tham khảo 40p (${fmtVnd(rx.h40_target1_price)}):</b> dù chờ tới 2 tháng, mức kỳ vọng vẫn ở đây.</li>` : ""}
+              </ul>
+              <div class="help-tip"><b>Mục tiêu chính:</b> Bảo vệ phần vốn còn lại để chuyển sang mã khỏe hơn thay vì chờ về tận ${fmtVnd(rx.old_naive_target || 0)}.</div>`
+          };
+        }
+        return {
+          title: "🛡️ Giải thích kế hoạch chia 2 lệnh bán hồi",
+          body: `<p>Bạn đang lỗ <b>${rx.drawdown_pct}%</b>. Mốc cũ tính theo giá vốn (<b>${fmtVnd(rx.old_naive_target || 0)}</b>) quá xa nên gần như không khớp được.</p>
+            <ul>
+              <li><b>Mốc 1 (50%): ${fmtVnd(rx.target1_price)}</b> — tăng +${rx.target1_gain_pct}% từ giá hiện tại, khoảng <b>${rx.fill_prob_1_pct}%</b> cơ hội khớp trong 20 phiên, lỗ thu hẹp còn <b>${rx.loss_at_t1_pct}%</b>.</li>
+              ${rx.target2_price > rx.target1_price ? `<li><b>Mốc 2 (50%): ${fmtVnd(rx.target2_price)}</b> — tăng +${rx.target2_gain_pct}%, khoảng <b>${rx.fill_prob_2_pct}%</b> cơ hội khớp, lỗ thu hẹp còn <b>${rx.loss_at_t2_pct}%</b>.</li>` : ""}
+              ${rx.h40_target1_price ? `<li><b>Tham khảo 40p (${fmtVnd(rx.h40_target1_price)}):</b> mức hồi dự kiến nếu kéo dài tới ~2 tháng.</li>` : ""}
+            </ul>
+            <div class="help-tip"><b>Cách làm:</b> Đặt sẵn 2 lệnh bán giới hạn ở Mốc 1 và Mốc 2 để tận dụng nhịp hồi ngắn${rx.low_liquidity_warning ? ", nhớ chia nhỏ lệnh vì mã ít thanh khoản" : ""}.</div>`
+        };
+      }
+      default:
+        return null;
+    }
+  }
+
+  function ensurePopover() {
+    if (pop) return pop;
+    pop = document.createElement("div");
+    pop.className = "help-popover";
+    pop.hidden = true;
+    pop.setAttribute("role", "dialog");
+    pop.innerHTML = `<div class="help-popover-head"><span class="help-popover-title"></span><button type="button" class="help-popover-close" aria-label="Đóng">×</button></div><div class="help-popover-body"></div><div class="help-hint">Mẹo: Bấm vào ô bất kỳ hoặc rê chuột giữ 5 giây để xem giải thích • Nhấn Esc để đóng</div>`;
+    document.body.appendChild(pop);
+    pop.querySelector(".help-popover-close").addEventListener("click", hide);
+    pop.addEventListener("mouseenter", () => { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } });
+    return pop;
+  }
+
+  function positionPopover(el) {
+    if (!pop || !el) return;
+    const rect = el.getBoundingClientRect();
+    const pad = 12;
+    const pw = pop.offsetWidth || 320;
+    const ph = pop.offsetHeight || 180;
+    let left = rect.right + 10;
+    if (left + pw > window.innerWidth - pad) left = rect.left - pw - 10;
+    if (left < pad) left = Math.max(pad, Math.min(window.innerWidth - pw - pad, rect.left));
+    let top = rect.top;
+    if (top + ph > window.innerHeight - pad) top = Math.max(pad, window.innerHeight - ph - pad);
+    if (top < pad) top = pad;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function showFor(el) {
+    const key = el && el.getAttribute("data-help");
+    if (!key) return;
+    const info = buildHelpContent(key);
+    if (!info) return;
+    const p = ensurePopover();
+    p.querySelector(".help-popover-title").innerHTML = info.title;
+    p.querySelector(".help-popover-body").innerHTML = info.body;
+    p.hidden = false;
+    activeEl = el;
+    positionPopover(el);
+  }
+
+  function hide() {
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+    if (pop) pop.hidden = true;
+    activeEl = null;
+  }
+
+  document.addEventListener("click", e => {
+    const target = e.target.closest("[data-help]");
+    if (pop && !pop.hidden && pop.contains(e.target)) return;
+    if (target) {
+      e.stopPropagation();
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      if (activeEl === target && pop && !pop.hidden) hide();
+      else showFor(target);
+      return;
+    }
+    hide();
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { hide(); return; }
+    if ((e.key === "Enter" || e.key === " ") && document.activeElement && document.activeElement.matches("[data-help]")) {
+      e.preventDefault();
+      showFor(document.activeElement);
+    }
+  });
+
+  document.addEventListener("pointerenter", e => {
+    const target = e.target.closest && e.target.closest("[data-help]");
+    if (!target) return;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      hoverTimer = null;
+      showFor(target);
+    }, HOVER_DELAY_MS);
+  }, true);
+
+  document.addEventListener("pointerleave", e => {
+    const target = e.target.closest && e.target.closest("[data-help]");
+    if (!target) return;
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+  }, true);
+
+  window.addEventListener("resize", () => { if (activeEl && pop && !pop.hidden) positionPopover(activeEl); });
+  window.addEventListener("scroll", () => { if (activeEl && pop && !pop.hidden) positionPopover(activeEl); }, true);
+})();
