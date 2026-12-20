@@ -2097,6 +2097,7 @@ function renderNews(data) {
   let pop = null;
   let activeEl = null;
   let hoverTimer = null;
+  let openMode = null;
 
   const fmtVnd = v => (Number(v) > 0 ? `${Number(v).toLocaleString("vi-VN")}đ` : "--");
 
@@ -2326,7 +2327,7 @@ function renderNews(data) {
     pop.style.top = `${Math.round(top)}px`;
   }
 
-  function showFor(el) {
+  function showFor(el, mode) {
     const key = el && el.getAttribute("data-help");
     if (!key) return;
     const info = buildHelpContent(key);
@@ -2336,6 +2337,7 @@ function renderNews(data) {
     p.querySelector(".help-popover-body").innerHTML = info.body;
     p.hidden = false;
     activeEl = el;
+    openMode = mode || "click";
     positionPopover(el);
   }
 
@@ -2343,6 +2345,7 @@ function renderNews(data) {
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
     if (pop) pop.hidden = true;
     activeEl = null;
+    openMode = null;
   }
 
   document.addEventListener("click", e => {
@@ -2351,8 +2354,12 @@ function renderNews(data) {
     if (target) {
       e.stopPropagation();
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-      if (activeEl === target && pop && !pop.hidden) hide();
-      else showFor(target);
+      if (activeEl === target && pop && !pop.hidden) {
+        if (openMode === "hover") openMode = "click";
+        else hide();
+      } else {
+        showFor(target, "click");
+      }
       return;
     }
     hide();
@@ -2362,24 +2369,25 @@ function renderNews(data) {
     if (e.key === "Escape") { hide(); return; }
     if ((e.key === "Enter" || e.key === " ") && document.activeElement && document.activeElement.matches("[data-help]")) {
       e.preventDefault();
-      showFor(document.activeElement);
+      showFor(document.activeElement, "click");
     }
   });
 
   document.addEventListener("pointerenter", e => {
-    const target = e.target.closest && e.target.closest("[data-help]");
+    const target = e.target.matches && e.target.matches("[data-help]") ? e.target : null;
     if (!target) return;
     if (hoverTimer) clearTimeout(hoverTimer);
     hoverTimer = setTimeout(() => {
       hoverTimer = null;
-      showFor(target);
+      showFor(target, "hover");
     }, HOVER_DELAY_MS);
   }, true);
 
   document.addEventListener("pointerleave", e => {
-    const target = e.target.closest && e.target.closest("[data-help]");
+    const target = e.target.matches && e.target.matches("[data-help]") ? e.target : null;
     if (!target) return;
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+    if (openMode === "hover" && activeEl === target) hide();
   }, true);
 
   window.addEventListener("resize", () => { if (activeEl && pop && !pop.hidden) positionPopover(activeEl); });
