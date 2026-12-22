@@ -1322,7 +1322,10 @@ function renderPortfolioPlan(data) {
     return `${n > 0 ? "+" : ""}${n.toLocaleString("vi-VN")}đ`;
   };
 
-  safeSetHTML("portfolio-lo-guide", `<b>💡 Nguyên tắc đặt lệnh an toàn:</b> ${escapeHtml(data.lo_guide_vi || "")}`);
+  const guideTxt = data.market_guidance_vi
+    ? `<b>💡 Nguyên tắc đặt lệnh an toàn:</b> ${escapeHtml(data.lo_guide_vi || "")}<div class="pf-mkt-guide">🧭 <b>Chiến lược vốn lúc này:</b> ${escapeHtml(data.market_guidance_vi)}</div>`
+    : `<b>💡 Nguyên tắc đặt lệnh an toàn:</b> ${escapeHtml(data.lo_guide_vi || "")}`;
+  safeSetHTML("portfolio-lo-guide", guideTxt);
 
   const pnlCls = Number(sum.total_pnl || 0) >= 0 ? "color-up" : "color-down";
   safeSetHTML("portfolio-summary-kpis", `
@@ -1374,6 +1377,29 @@ function renderPortfolioPlan(data) {
       const stopHtml = it.hard_stop_price
         ? `<div class="pf-stop-chip">🛡️ Cắt dứt khoát nếu đóng cửa &lt; <b>${fmtM(it.hard_stop_price)}</b></div>` : "";
       const shSub = it.odd_shares ? `${Number(it.round_shares).toLocaleString("vi-VN")} chẵn + ${it.odd_shares} lẻ` : `${Number(it.shares).toLocaleString("vi-VN")} cp`;
+      const sg = it.signals || {};
+      const sigLines = [];
+      if (it.news_alert) {
+        sigLines.push(`<div class="pf-news-badge">📰 Tin xấu (${it.news_alert.count || 1}): ${escapeHtml(String(it.news_alert.title || "").slice(0, 68))}</div>`);
+      }
+      const bounceParts = [];
+      if (sg.p_reb5_5d != null) bounceParts.push(`Hồi +5% (5p): <b>${sg.p_reb5_5d}%</b>`);
+      if (sg.expected_peak_20d_price) {
+        const pkPct = sg.expected_peak_20d_pct != null ? ` (${sg.expected_peak_20d_pct > 0 ? "+" : ""}${sg.expected_peak_20d_pct}%)` : "";
+        bounceParts.push(`Đỉnh hồi 20p: <b>${fmtM(sg.expected_peak_20d_price)}</b>${pkPct}`);
+      }
+      if (bounceParts.length) sigLines.push(`<div class="pf-sig-line pf-sig-up">📈 ${bounceParts.join(" • ")}</div>`);
+      const riskParts = [];
+      if (sg.p_drop5_5d != null) riskParts.push(`Rơi -5% (5p): <b>${sg.p_drop5_5d}%</b>`);
+      if (sg.floor_zone_lo_price && sg.floor_zone_hi_price) {
+        riskParts.push(`Đáy 5p: <b>${fmtM(sg.floor_zone_lo_price)}–${fmtM(sg.floor_zone_hi_price)}</b>`);
+      }
+      if (riskParts.length) sigLines.push(`<div class="pf-sig-line pf-sig-down">📉 ${riskParts.join(" • ")}</div>`);
+      if (sg.ceil_zone_lo_price && sg.ceil_zone_hi_price) {
+        sigLines.push(`<div class="pf-sig-line">🎯 Trần hồi 20p: <b>${fmtM(sg.ceil_zone_lo_price)}–${fmtM(sg.ceil_zone_hi_price)}</b></div>`);
+      }
+      const verdictHtml = it.verdict_vi
+        ? `<div class="pf-verdict pf-verdict-${escapeHtml(it.verdict_tone || "cash")}">${escapeHtml(it.verdict_vi)}</div>` : "";
       return `
         <tr>
           <td>
@@ -1394,7 +1420,9 @@ function renderPortfolioPlan(data) {
             ${stopHtml}
           </td>
           <td>
+            ${sigLines.join("")}
             <div class="pf-reason">${escapeHtml(it.reason_vi || "")}</div>
+            ${verdictHtml}
           </td>
         </tr>`;
     }).join("");
@@ -1416,7 +1444,7 @@ function renderPortfolioPlan(data) {
                 <th style="width:140px;">Giá trị / KL</th>
                 <th style="width:170px;">Lãi / Lỗ</th>
                 <th>Kế hoạch đặt lệnh LO</th>
-                <th style="width:210px;">Ghi chú mô hình</th>
+                <th style="width:265px;">Tín hiệu 3 Trụ cột &amp; Kết luận</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>

@@ -2092,10 +2092,45 @@ body {
   font-size: 12px;
 }
 .pf-reason {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
-  line-height: 1.45;
+  line-height: 1.4;
+  margin-top: 4px;
 }
+.pf-mkt-guide {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+.pf-sig-line {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.pf-sig-up b { color: #86efac; }
+.pf-sig-down b { color: #fca5a5; }
+.pf-news-badge {
+  margin-bottom: 4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.pf-verdict {
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pf-verdict-hold { color: #fde047; }
+.pf-verdict-rotate { color: #7dd3fc; }
+.pf-verdict-cash { color: #cbd5e1; }
+.pf-verdict-danger { color: #fca5a5; }
+.pf-verdict-muted { color: var(--text-secondary); }
 .user-pill {
   cursor: pointer;
   background: rgba(34, 197, 94, 0.14);
