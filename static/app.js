@@ -43,12 +43,97 @@ function getSavedQuickList() {
   }
 }
 
+let currentUser = null;
+
 function saveQuickList(list) {
   try {
     localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(list));
   } catch (err) {
     showToast("Trình duyệt không cho lưu danh sách (chế độ ẩn danh?)");
   }
+  if (currentUser && !currentUser.is_guest) {
+    fetch("/api/quicklist", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbols: list })
+    }).catch(() => {});
+  }
+}
+
+async function initUserSession() {
+  try {
+    const res = await fetch("/api/me");
+    if (!res.ok) return;
+    currentUser = await res.json();
+    const pill = document.getElementById("user-account-pill");
+    if (pill) {
+      pill.style.display = "inline-flex";
+      pill.textContent = currentUser.is_guest ? "👤 Khách" : `👤 ${currentUser.display_name || currentUser.username}`;
+      pill.title = currentUser.is_guest
+        ? "Chế độ khách — đăng xuất để đăng nhập tài khoản riêng đồng bộ nhiều máy"
+        : `Tài khoản riêng ${currentUser.username} (bấm để đổi mật khẩu)`;
+    }
+    if (!currentUser.is_guest) {
+      const qr = await fetch("/api/quicklist");
+      if (qr.ok) {
+        const qd = await qr.json();
+        const remote = Array.isArray(qd.symbols) ? qd.symbols : [];
+        if (remote.length > 0) {
+          localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(remote));
+          updateStarButton();
+          loadWatchlist();
+        } else {
+          const local = getSavedQuickList();
+          if (local.length > 0) saveQuickList(local);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Error loading user session:", err);
+  }
+}
+
+function initAccountDialog() {
+  const pill = document.getElementById("user-account-pill");
+  const dlg = document.getElementById("account-dialog");
+  const closeBtn = document.getElementById("account-cancel");
+  const saveBtn = document.getElementById("account-save-pwd");
+  if (!pill || !dlg) return;
+  pill.addEventListener("click", () => {
+    if (!currentUser) return;
+    const isGuest = !!currentUser.is_guest;
+    safeSetText("account-dialog-title", isGuest ? "👤 Chế độ khách" : `👤 Tài khoản: ${currentUser.username}`);
+    safeSetText("account-dialog-info", isGuest
+      ? "Bạn đang dùng chế độ khách. Hãy Đăng Xuất rồi đăng nhập hoặc tạo tài khoản riêng để danh mục và Bấm Nhanh được bảo mật & đồng bộ giữa các máy."
+      : "Danh mục đang giữ, kế hoạch xử lý lỗ và Bấm Nhanh của bạn được lưu riêng và tự đồng bộ trên mọi máy đăng nhập tài khoản này.");
+    safeSetDisplay("account-pwd-section", isGuest ? "none" : "block");
+    dlg.style.display = "block";
+  });
+  if (closeBtn) closeBtn.addEventListener("click", () => { dlg.style.display = "none"; });
+  if (saveBtn) saveBtn.addEventListener("click", async () => {
+    const oldPwd = (document.getElementById("acc-old-pwd") || {}).value || "";
+    const newPwd = (document.getElementById("acc-new-pwd") || {}).value || "";
+    if (newPwd.length < 6) {
+      showToast("Mật khẩu mới cần ít nhất 6 ký tự");
+      return;
+    }
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ old_password: oldPwd, new_password: newPwd })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      if (data.token && window.setAuthToken) window.setAuthToken(data.token);
+      document.getElementById("acc-old-pwd").value = "";
+      document.getElementById("acc-new-pwd").value = "";
+      dlg.style.display = "none";
+      showToast("🔑 Đã đổi mật khẩu thành công!");
+    } catch (err) {
+      showToast(`Chưa đổi được mật khẩu: ${err.message}`);
+    }
+  });
 }
 
 function addToQuickList(symbol) {
@@ -105,9 +190,11 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   initEventListeners();
+  initAccountDialog();
   initPortfolioView();
   initRankingView();
   initNewsView();
+  initUserSession();
   loadDates();
   startIdleWatchdog();
   initAlerts();

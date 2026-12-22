@@ -89,20 +89,53 @@
     .input-wrapper {
       position: relative;
     }
-    input[type="password"] {
+    input[type="password"],
+    input[type="text"] {
       width: 100%;
       background: #182030;
       border: 1px solid #2e3b52;
       border-radius: 10px;
       padding: 13px 16px;
-      font-size: 16px;
+      font-size: 15px;
       color: #ffffff;
       outline: none;
       transition: all 0.2s ease;
     }
-    input[type="password"]:focus {
+    input[type="password"]:focus,
+    input[type="text"]:focus {
       border-color: #3b82f6;
       box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #0d1320;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid #223047;
+      margin-bottom: 20px;
+    }
+    .auth-tab {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .auth-tab.active {
+      background: #1d2a40;
+      color: #ffffff;
+    }
+    .field-hint {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 5px;
+      line-height: 1.4;
     }
     .btn-submit {
       width: 100%;
@@ -155,9 +188,21 @@
     <h1>Cố Vấn Chứng Khoán AI</h1>
     <div class="subtitle">Bảng Điện SSI iBoard • Hệ Thống Tư Vấn Định Lượng V9</div>
 
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" id="tab-login">🔑 Đăng Nhập</button>
+      <button type="button" class="auth-tab" id="tab-register">✨ Tạo Tài Khoản</button>
+    </div>
+
     <div id="error-box" class="error-msg"></div>
 
     <form id="login-form">
+      <div class="form-group">
+        <label for="username">Tên Tài Khoản</label>
+        <div class="input-wrapper">
+          <input type="text" id="username" placeholder="vd: yurisekaii (để trống nếu dùng chế độ khách)" autocomplete="username">
+        </div>
+        <div class="field-hint">Đăng nhập cùng tài khoản trên nhiều máy để đồng bộ riêng danh mục &amp; Bấm Nhanh.</div>
+      </div>
       <div class="form-group">
         <label for="password">Mật Khẩu Truy Cập</label>
         <div class="input-wrapper">
@@ -167,55 +212,113 @@
       <button type="submit" id="btn-submit" class="btn-submit">Vào Hệ Thống</button>
     </form>
 
+    <form id="register-form" style="display: none;">
+      <div class="form-group">
+        <label for="reg-username">Tên Tài Khoản Riêng</label>
+        <input type="text" id="reg-username" placeholder="vd: me_phu (2–24 ký tự a-z, 0-9, _)" required autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label for="reg-password">Mật Khẩu Riêng (tối thiểu 6 ký tự)</label>
+        <input type="password" id="reg-password" placeholder="Nhập mật khẩu riêng của bạn..." required minlength="6" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label for="reg-invite">Mã Mời Hệ Thống</label>
+        <input type="password" id="reg-invite" placeholder="Nhập mật khẩu truy cập chung..." required>
+        <div class="field-hint">Mã mời giúp chỉ người được chia sẻ mới có thể tạo tài khoản riêng trên máy chủ này.</div>
+      </div>
+      <button type="submit" id="btn-register" class="btn-submit">Tạo Tài Khoản &amp; Đăng Nhập</button>
+    </form>
+
     <div class="footer-note">
-      Bảo mật qua Tailscale Funnel & Google Antigravity
+      Bảo mật tài khoản riêng • Danh mục &amp; giá vốn không chia sẻ với người khác
     </div>
   </div>
 
   <script>
-    const form = document.getElementById('login-form');
+    const loginForm = document.getElementById('login-form');
+    const regForm = document.getElementById('register-form');
+    const tabLogin = document.getElementById('tab-login');
+    const tabRegister = document.getElementById('tab-register');
+    const userInput = document.getElementById('username');
     const pwdInput = document.getElementById('password');
     const errorBox = document.getElementById('error-box');
     const submitBtn = document.getElementById('btn-submit');
+    const regBtn = document.getElementById('btn-register');
+
+    function setMode(mode) {
+      errorBox.style.display = 'none';
+      const isLogin = mode === 'login';
+      tabLogin.classList.toggle('active', isLogin);
+      tabRegister.classList.toggle('active', !isLogin);
+      loginForm.style.display = isLogin ? 'block' : 'none';
+      regForm.style.display = isLogin ? 'none' : 'block';
+    }
+    tabLogin.addEventListener('click', () => setMode('login'));
+    tabRegister.addEventListener('click', () => setMode('register'));
 
     // If already authenticated on GitHub Pages static shell, go straight to app
     if (window.IS_STATIC_HOST && window.getAuthToken()) {
       window.location.href = window.getHomeUrl();
     }
 
-    form.addEventListener('submit', async (e) => {
+    async function completeAuth(data, btn, fallbackLabel) {
+      if (data && data.success) {
+        if (data.token && window.setAuthToken) window.setAuthToken(data.token);
+        btn.textContent = 'Thành công! Đang chuyển hướng...';
+        window.location.href = window.IS_STATIC_HOST
+          ? window.getHomeUrl()
+          : (data.redirect || window.getHomeUrl());
+      } else {
+        errorBox.textContent = (data && data.detail) || 'Thông tin không chính xác. Vui lòng thử lại!';
+        errorBox.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = fallbackLabel;
+      }
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorBox.style.display = 'none';
       submitBtn.disabled = true;
       submitBtn.textContent = 'Đang xác thực...';
-
-      const password = pwdInput.value;
-
       try {
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password })
+          body: JSON.stringify({ username: userInput.value.trim() || null, password: pwdInput.value })
         });
-
         const data = await res.json();
-        if (res.ok && data.success) {
-          if (data.token && window.setAuthToken) window.setAuthToken(data.token);
-          submitBtn.textContent = 'Thành công! Đang chuyển hướng...';
-          window.location.href = window.IS_STATIC_HOST
-            ? window.getHomeUrl()
-            : (data.redirect || window.getHomeUrl());
-        } else {
-          errorBox.textContent = data.detail || 'Mật khẩu không chính xác. Vui lòng thử lại!';
-          errorBox.style.display = 'block';
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Vào Hệ Thống';
-        }
+        await completeAuth(res.ok ? data : { detail: data.detail }, submitBtn, 'Vào Hệ Thống');
       } catch (err) {
         errorBox.textContent = 'Lỗi kết nối máy chủ: ' + err.message;
         errorBox.style.display = 'block';
         submitBtn.disabled = false;
         submitBtn.textContent = 'Vào Hệ Thống';
+      }
+    });
+
+    regForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.style.display = 'none';
+      regBtn.disabled = true;
+      regBtn.textContent = 'Đang tạo tài khoản...';
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('reg-username').value.trim(),
+            password: document.getElementById('reg-password').value,
+            invite_code: document.getElementById('reg-invite').value
+          })
+        });
+        const data = await res.json();
+        await completeAuth(res.ok ? data : { detail: data.detail }, regBtn, 'Tạo Tài Khoản & Đăng Nhập');
+      } catch (err) {
+        errorBox.textContent = 'Lỗi kết nối máy chủ: ' + err.message;
+        errorBox.style.display = 'block';
+        regBtn.disabled = false;
+        regBtn.textContent = 'Tạo Tài Khoản & Đăng Nhập';
       }
     });
   </script>
