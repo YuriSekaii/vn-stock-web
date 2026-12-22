@@ -1261,13 +1261,22 @@ function getInvestAmount() {
 
 // ================= Portfolio Triage Tab ("🛡️ Xử Lý Danh Mục") =================
 let portfolioLoading = false;
+let portfolioAutoTimer = null;
 
 function initPortfolioView() {
   const btn = document.getElementById("btn-refresh-portfolio");
-  if (btn) btn.addEventListener("click", () => loadPortfolioPlan());
+  if (btn) btn.addEventListener("click", () => loadPortfolioPlan(true));
+  if (!portfolioAutoTimer) {
+    portfolioAutoTimer = setInterval(() => {
+      const pfEl = document.getElementById("view-portfolio");
+      if (pfEl && pfEl.style.display !== "none" && !document.hidden) {
+        loadPortfolioPlan(false);
+      }
+    }, 5 * 60 * 1000);
+  }
 }
 
-async function loadPortfolioPlan() {
+async function loadPortfolioPlan(forceRefresh = false) {
   if (portfolioLoading) return;
   portfolioLoading = true;
   const tiersEl = document.getElementById("portfolio-tiers");
@@ -1275,11 +1284,18 @@ async function loadPortfolioPlan() {
     tiersEl.innerHTML = `<div class="rank-card" style="text-align:center;color:var(--text-secondary);padding:28px;">⏳ Đang tính kế hoạch xử lý cho toàn bộ danh mục đang giữ...</div>`;
   }
   try {
-    const q = currentDate ? `?date=${encodeURIComponent(currentDate)}` : "";
-    const res = await fetch(`/api/portfolio/plan${q}`);
+    const params = new URLSearchParams();
+    if (currentDate) params.set("date", currentDate);
+    if (forceRefresh) params.set("refresh", "true");
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    const res = await fetch(`/api/portfolio/plan${qs}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     renderPortfolioPlan(data);
+    if (forceRefresh) {
+      showToast("🔄 Đang tải nến mới nhất cho danh mục trong nền — tự cập nhật sau vài giây...");
+      setTimeout(() => loadPortfolioPlan(false), 12000);
+    }
   } catch (err) {
     if (tiersEl) tiersEl.innerHTML = `<div class="rank-card" style="color:var(--color-down);padding:20px;">Không tải được kế hoạch danh mục: ${escapeHtml(err.message)}</div>`;
   } finally {
@@ -1289,6 +1305,17 @@ async function loadPortfolioPlan() {
 
 function renderPortfolioPlan(data) {
   const sum = data.summary || {};
+  const ar = data.auto_refresh || {};
+  const slots = Array.isArray(ar.slots) && ar.slots.length ? ar.slots : ["09:20", "11:35", "13:45", "15:05"];
+  const lastTxt = ar.running
+    ? " • ⏳ Đang tự động tải giá mới..."
+    : (ar.last_run_at ? ` • Cập nhật gần nhất: <b>${escapeHtml(ar.last_run_at)}</b>` : "");
+  safeSetHTML(
+    "portfolio-schedule-line",
+    `⏰ Tự động cập nhật giá &amp; kế hoạch LO (Thứ 2 – Thứ 6, giờ VN, ${slots.length} lần/ngày): `
+    + slots.map(s => `<b>${escapeHtml(s)}</b>`).join(" • ")
+    + lastTxt
+  );
   const fmtM = v => `${Math.round(Number(v || 0)).toLocaleString("vi-VN")}đ`;
   const fmtSigned = v => {
     const n = Math.round(Number(v || 0));
