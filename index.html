@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="static/favicon.png?v=2">
   <link rel="shortcut icon" href="static/favicon.ico?v=2">
 
-  <link rel="stylesheet" href="static/style.css?v=20261220_v36">
+  <link rel="stylesheet" href="static/style.css?v=20261222_v38">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -55,6 +55,7 @@
   <!-- Top-level views -->
   <nav class="view-nav">
     <button class="view-btn active" data-view="view-stock">📈 Xem Từng Mã</button>
+    <button class="view-btn" data-view="view-portfolio">🛡️ Xử Lý Danh Mục</button>
     <button class="view-btn" data-view="view-ranking">🏆 Gợi Ý Mã Nên Mua</button>
     <button class="view-btn" data-view="view-news">📰 Quét Tin Tức <span class="beta-badge">BETA</span></button>
   </nav>
@@ -287,6 +288,23 @@
     </main>
   </div>
 
+  <div class="ranking-view view-panel" id="view-portfolio" style="display: none;">
+    <section class="rank-card rank-hero">
+      <div class="rank-hero-text">
+        <div class="rank-title">🛡️ Kế Hoạch Xử Lý Danh Mục Đang Giữ</div>
+        <div class="rank-sub">Phân loại tự động các mã bạn đang nắm giữ thành 4 nhóm rõ ràng: ưu tiên hạ tỷ trọng trước, cắt sớm lỗ nhẹ, giữ chờ nhịp hồi và dọn gọn lô lẻ — giúp bạn xử lý bình tĩnh bằng lệnh LO, không bán tháo một cục.</div>
+      </div>
+      <div class="rank-controls">
+        <button id="btn-refresh-portfolio" class="btn-trigger-ai">🔄 Tính Lại Kế Hoạch</button>
+      </div>
+    </section>
+
+    <section class="rank-card pf-lo-guide" id="portfolio-lo-guide"></section>
+    <section class="pf-kpi-grid" id="portfolio-summary-kpis"></section>
+    <section class="rank-card pf-warnings" id="portfolio-warnings" style="display: none;"></section>
+    <section id="portfolio-tiers" class="pf-tiers"></section>
+  </div>
+
   <div class="ranking-view view-panel" id="view-ranking" style="display: none;">
     <section class="rank-card rank-hero">
       <div class="rank-hero-text">
@@ -448,6 +466,6 @@
 
   <div class="toast" id="app-toast"></div>
 
-  <script src="static/app.js?v=20261220_v37"></script>
+  <script src="static/app.js?v=20261222_v38"></script>
 </body>
 </html>

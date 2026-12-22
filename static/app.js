@@ -105,6 +105,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   initEventListeners();
+  initPortfolioView();
   initRankingView();
   initNewsView();
   loadDates();
@@ -382,6 +383,8 @@ async function saveHolding(remove) {
     loadWatchlist();
     loadAlerts();
     if (sym === currentTicker) loadStockDetail(sym);
+    const pfEl = document.getElementById("view-portfolio");
+    if (pfEl && pfEl.style.display !== "none") loadPortfolioPlan();
   } catch (err) {
     showToast(`Chưa lưu được: ${err.message}`);
   }
@@ -614,19 +617,26 @@ function renderStockDetail(data) {
         if (rx && rx.active) {
           const isCut = rx.mode === "CUT_NOW";
           const cls = isCut ? "fc-rec-box rec-cut" : "fc-rec-box rec-wait";
+          const stopTag = rx.support_stop_price
+            ? ` • 🛡️ Cắt dứt khoát nếu đóng cửa < <b>${plain(rx.support_stop_price)}đ</b>` : "";
           let planLine = "";
-          if (isCut) {
+          if (isCut && rx.staged_cut && rx.target2_price > rx.target1_price) {
+            planLine = `Lệnh LO 1 (50%): <b>${plain(rx.target1_price)}đ</b> (hạ rủi ro ngay) `
+              + `• Lệnh LO 2 (50%): <b>${plain(rx.target2_price)}đ</b> (+${rx.target2_gain_pct}% canh nhịp nảy)${stopTag}`;
+          } else if (isCut) {
             const bRef = rx.expected_peak_20d_price > rx.current_price
               ? ` • Nhịp nảy tham khảo 20p: <b>${plain(rx.expected_peak_20d_price)}đ</b>` : "";
-            planLine = `Ưu tiên bán hạ tỷ trọng quanh <b>${plain(rx.current_price)}đ</b>${bRef}`;
-          } else if (rx.mode === "SCALE_OUT_2T" && rx.target2_price > rx.target1_price) {
-            planLine = `Mốc 1 (50%): <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, lỗ còn ${rx.loss_at_t1_pct}%) `
-              + `• Mốc 2 (50%): <b>${plain(rx.target2_price)}đ</b> (+${rx.target2_gain_pct}%, ~${rx.fill_prob_2_pct}% khớp, lỗ còn ${rx.loss_at_t2_pct}%)`;
+            planLine = `Ưu tiên đặt lệnh LO bán hạ tỷ trọng quanh <b>${plain(rx.current_price)}đ</b>${bRef}`;
+          } else if ((rx.mode === "SCALE_OUT_2T" || rx.mode === "WAIT_BOUNCE_2T") && rx.target2_price > rx.target1_price) {
+            planLine = `Lệnh LO 1 (50%): <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, lỗ còn ${rx.loss_at_t1_pct}%) `
+              + `• Lệnh LO 2 (50%): <b>${plain(rx.target2_price)}đ</b> (+${rx.target2_gain_pct}%, ~${rx.fill_prob_2_pct}% khớp, lỗ còn ${rx.loss_at_t2_pct}%)${stopTag}`;
           } else {
-            planLine = `Mốc bán hồi 20p: <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, giảm lỗ về ${rx.loss_at_t1_pct}%)`;
+            planLine = `Mốc LO bán hồi 20p: <b>${plain(rx.target1_price)}đ</b> (+${rx.target1_gain_pct}%, ~${rx.fill_prob_1_pct}% khớp, giảm lỗ về ${rx.loss_at_t1_pct}%)${stopTag}`;
           }
-          const oldCmp = rx.old_naive_target ? `<div class="fc-rec-sub">Mức bán cũ theo giá vốn (${plain(rx.old_naive_target)}đ) quá xa — đã tối ưu lại theo lịch sử hồi thực tế 20 phiên (tham khảo 40p: ${plain(rx.h40_target1_price)}đ).</div>` : "";
-          const llWarn = rx.low_liquidity_warning ? `<div class="fc-rec-warn">⚠️ Thanh khoản thấp: chia nhỏ lệnh bán dần vào phiên xanh/có lực mua, không bán tháo lệnh sàn.</div>` : "";
+          const oldCmp = rx.old_naive_target ? `<div class="fc-rec-sub">Mức bán cũ theo giá vốn (${plain(rx.old_naive_target)}đ) quá xa — luôn dùng lệnh <b>LO</b> (chỉ khớp ở giá bạn nhập hoặc cao hơn, không bán tháo ATO/MP).</div>` : "";
+          const capNote = rx.max_shares_per_session ? ` (tối đa ~${Number(rx.max_shares_per_session).toLocaleString("vi-VN")} cp/phiên xanh)` : "";
+          const llWarn = (rx.low_liquidity_warning || rx.max_shares_per_session)
+            ? `<div class="fc-rec-warn">⚠️ Thanh khoản mỏng: chia nhỏ lệnh LO bán dần${capNote}, tuyệt đối không bán tháo 1 cục.</div>` : "";
           recHtml = `<div class="${cls}" data-help="fc-rec" tabindex="0">
             <div class="fc-rec-head">🛡️ XỬ LÝ MÃ ĐANG LỖ (${rx.drawdown_pct}%): <b>${escapeHtml(rx.action_vi || "")}</b> <span class="help-dot" aria-hidden="true">?</span></div>
             <div class="fc-rec-plan">${planLine}</div>
@@ -1162,6 +1172,160 @@ function getInvestAmount() {
   return el ? (Number(String(el.value).replace(/\D/g, "")) || 0) : 0;
 }
 
+// ================= Portfolio Triage Tab ("🛡️ Xử Lý Danh Mục") =================
+let portfolioLoading = false;
+
+function initPortfolioView() {
+  const btn = document.getElementById("btn-refresh-portfolio");
+  if (btn) btn.addEventListener("click", () => loadPortfolioPlan());
+}
+
+async function loadPortfolioPlan() {
+  if (portfolioLoading) return;
+  portfolioLoading = true;
+  const tiersEl = document.getElementById("portfolio-tiers");
+  if (tiersEl && !tiersEl.innerHTML.trim()) {
+    tiersEl.innerHTML = `<div class="rank-card" style="text-align:center;color:var(--text-secondary);padding:28px;">⏳ Đang tính kế hoạch xử lý cho toàn bộ danh mục đang giữ...</div>`;
+  }
+  try {
+    const q = currentDate ? `?date=${encodeURIComponent(currentDate)}` : "";
+    const res = await fetch(`/api/portfolio/plan${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderPortfolioPlan(data);
+  } catch (err) {
+    if (tiersEl) tiersEl.innerHTML = `<div class="rank-card" style="color:var(--color-down);padding:20px;">Không tải được kế hoạch danh mục: ${escapeHtml(err.message)}</div>`;
+  } finally {
+    portfolioLoading = false;
+  }
+}
+
+function renderPortfolioPlan(data) {
+  const sum = data.summary || {};
+  const fmtM = v => `${Math.round(Number(v || 0)).toLocaleString("vi-VN")}đ`;
+  const fmtSigned = v => {
+    const n = Math.round(Number(v || 0));
+    return `${n > 0 ? "+" : ""}${n.toLocaleString("vi-VN")}đ`;
+  };
+
+  safeSetHTML("portfolio-lo-guide", `<b>💡 Nguyên tắc đặt lệnh an toàn:</b> ${escapeHtml(data.lo_guide_vi || "")}`);
+
+  const pnlCls = Number(sum.total_pnl || 0) >= 0 ? "color-up" : "color-down";
+  safeSetHTML("portfolio-summary-kpis", `
+    <div class="kpi-box">
+      <div class="kpi-title">💼 Tổng Giá Trị Cổ Phiếu</div>
+      <div class="kpi-value">${fmtM(sum.total_value)}</div>
+      <div class="pf-kpi-sub">${sum.count || 0} mã đang giữ</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">📊 Lãi / Lỗ Tạm Tính</div>
+      <div class="kpi-value ${pnlCls}">${fmtSigned(sum.total_pnl)}</div>
+      <div class="pf-kpi-sub ${pnlCls}">${Number(sum.total_pnl_pct || 0) > 0 ? "+" : ""}${sum.total_pnl_pct || 0}% so với giá vốn</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">💵 Tiền Dự Kiến Thu Về (Nhóm 1+2+4)</div>
+      <div class="kpi-value color-up">${fmtM(sum.freed_cash_est)}</div>
+      <div class="pf-kpi-sub">~${sum.freed_cash_pct || 0}% danh mục về tiền mặt an toàn</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">🟡 Giữ Chờ Nhịp Hồi (Nhóm 3)</div>
+      <div class="kpi-value" style="color:#facc15;">${sum.hold_count || 0} mã</div>
+      <div class="pf-kpi-sub">${fmtM(sum.hold_value)}</div>
+    </div>
+  `);
+
+  const warns = Array.isArray(data.warnings_vi) ? data.warnings_vi : [];
+  const warnEl = document.getElementById("portfolio-warnings");
+  if (warnEl) {
+    if (warns.length) {
+      warnEl.style.display = "block";
+      warnEl.innerHTML = `<div class="pf-warn-title">⚠️ Cảnh báo tập trung &amp; quản trị rủi ro</div>`
+        + warns.map(w => `<div class="pf-warn-line">• ${escapeHtml(w)}</div>`).join("");
+    } else {
+      warnEl.style.display = "none";
+    }
+  }
+
+  const tiersEl = document.getElementById("portfolio-tiers");
+  if (!tiersEl) return;
+  if (!sum.count) {
+    tiersEl.innerHTML = `<div class="rank-card" style="text-align:center;color:var(--text-secondary);padding:28px;">Chưa có mã nào được nhập giá vốn. Mở tab <b>Xem Từng Mã</b> và bấm <b>💼 Nhập giá vốn</b> để hệ thống tự lập kế hoạch xử lý danh mục.</div>`;
+    return;
+  }
+
+  tiersEl.innerHTML = (data.tiers || []).filter(t => t.count > 0).map(tier => {
+    const rowsHtml = tier.items.map(it => {
+      const pCls = it.pnl_pct >= 0 ? "color-up" : "color-down";
+      const stepsHtml = (it.lo_steps || []).map(s => `<div class="pf-step">• ${escapeHtml(s)}</div>`).join("");
+      const stopHtml = it.hard_stop_price
+        ? `<div class="pf-stop-chip">🛡️ Cắt dứt khoát nếu đóng cửa &lt; <b>${fmtM(it.hard_stop_price)}</b></div>` : "";
+      const shSub = it.odd_shares ? `${Number(it.round_shares).toLocaleString("vi-VN")} chẵn + ${it.odd_shares} lẻ` : `${Number(it.shares).toLocaleString("vi-VN")} cp`;
+      return `
+        <tr>
+          <td>
+            <button class="focus-ticker pf-open-stock" data-pf-ticker="${escapeHtml(it.ticker)}">${escapeHtml(it.ticker)} →</button>
+            <div class="pf-cell-sub">${escapeHtml(it.exchange)} • ${it.weight_pct}% DM</div>
+            <button class="pf-edit-btn" data-pf-edit="${escapeHtml(it.ticker)}">💼 Sửa vốn</button>
+          </td>
+          <td>
+            <div class="pf-val-main">${fmtM(it.market_value)}</div>
+            <div class="pf-cell-sub">${shSub}</div>
+          </td>
+          <td>
+            <div class="${pCls}" style="font-weight:700;">${fmtSigned(it.pnl_vnd)} (${it.pnl_pct > 0 ? "+" : ""}${it.pnl_pct}%)</div>
+            <div class="pf-cell-sub">Vốn ${fmtM(it.avg_price)} • TT ${fmtM(it.current_price)}</div>
+          </td>
+          <td>
+            <div class="pf-steps">${stepsHtml}</div>
+            ${stopHtml}
+          </td>
+          <td>
+            <div class="pf-reason">${escapeHtml(it.reason_vi || "")}</div>
+          </td>
+        </tr>`;
+    }).join("");
+
+    return `
+      <section class="rank-card pf-tier-card pf-tier-${escapeHtml(tier.id)}">
+        <div class="pf-tier-head">
+          <div>
+            <div class="pf-tier-title">${escapeHtml(tier.title_vi)} <span class="pf-tier-count">${tier.count} mã • ${fmtM(tier.total_value)}</span></div>
+            <div class="pf-tier-sub">${escapeHtml(tier.subtitle_vi)}</div>
+          </div>
+          <div class="pf-tier-pnl ${tier.total_pnl >= 0 ? "color-up" : "color-down"}">${fmtSigned(tier.total_pnl)}</div>
+        </div>
+        <div class="news-table-wrap">
+          <table class="styled-table pf-table">
+            <thead>
+              <tr>
+                <th style="width:120px;">Mã</th>
+                <th style="width:140px;">Giá trị / KL</th>
+                <th style="width:170px;">Lãi / Lỗ</th>
+                <th>Kế hoạch đặt lệnh LO</th>
+                <th style="width:210px;">Ghi chú mô hình</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </section>`;
+  }).join("");
+
+  tiersEl.querySelectorAll("[data-pf-ticker]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sym = btn.getAttribute("data-pf-ticker");
+      showView("view-stock");
+      selectTicker(sym);
+    });
+  });
+  tiersEl.querySelectorAll("[data-pf-edit]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sym = btn.getAttribute("data-pf-edit");
+      openHoldingDialog(sym, holdingsMap[sym]);
+    });
+  });
+}
+
 function initRankingView() {
   document.querySelectorAll(".view-btn").forEach(btn => {
     btn.addEventListener("click", () => showView(btn.getAttribute("data-view")));
@@ -1277,6 +1441,7 @@ function showView(viewId) {
   document.querySelectorAll(".view-panel").forEach(p => {
     p.style.display = p.id === viewId ? "" : "none";
   });
+  if (viewId === "view-portfolio") loadPortfolioPlan();
   if (viewId === "view-ranking") loadFocus();
   if (viewId === "view-ranking" && !rankingViewLoaded) {
     rankingViewLoaded = true;
