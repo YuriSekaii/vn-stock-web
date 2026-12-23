@@ -1,11 +1,11 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://decorating-request-fired-facilitate.trycloudflare.com",
-  "lhr": "https://b2e95ada76579e.app.lhr.life",
+  "lhr": "https://0840f1b47b4c3d.app.lhr.life",
   "backups": [
     "https://decorating-request-fired-facilitate.trycloudflare.com",
-    "https://b2e95ada76579e.app.lhr.life"
+    "https://0840f1b47b4c3d.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
-  "updated_at": "2026-12-23 23:07:50"
+  "updated_at": "2026-12-23 23:27:50"
 }
