@@ -821,8 +821,8 @@ function renderStockDetail(data) {
             if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
             if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
             const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
-            tiles.push(`<div class="pro-tile ${fTone}">
-              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)}) <span class="help-dot" data-help="pro-fund" tabindex="0">?</span></div>
+            tiles.push(`<div class="pro-tile pro-tile-clickable ${fTone}" data-help="pro-fund" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)}) <span class="help-dot" aria-hidden="true">?</span></div>
               ${fMetrics.length ? `<div class="pro-tile-metrics">${fMetrics.join(" • ")}</div>` : ""}
               <div class="pro-tile-desc">${escapeHtml(f.summary_vi || "")}</div>
             </div>`);
@@ -830,8 +830,8 @@ function renderStockDetail(data) {
           const cyq = pd.cyq;
           if (cyq) {
             const cTone = cyq.tone === "clear_sky" ? "pro-tone-up" : ((cyq.tone === "heavy_overhead" || cyq.tone === "overhead_wall") ? "pro-tone-down" : "pro-tone-neutral");
-            tiles.push(`<div class="pro-tile ${cTone}">
-              <div class="pro-tile-head">📦 Vùng Kẹp Hàng: <b>${escapeHtml(cyq.label_vi)}</b> <span class="help-dot" data-help="pro-cyq" tabindex="0">?</span></div>
+            tiles.push(`<div class="pro-tile pro-tile-clickable ${cTone}" data-help="pro-cyq" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+              <div class="pro-tile-head">📦 Vùng Kẹp Hàng: <b>${escapeHtml(cyq.label_vi)}</b> <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="pro-tile-metrics">Giá vốn chung: <b>${Number(cyq.avg_cost || 0).toLocaleString("vi-VN")}đ</b> • Đang lãi: <b>${cyq.profit_ratio_pct}%</b> • Hàng kẹp phía trên: <b>${cyq.overhead_15_pct}%</b></div>
               <div class="pro-tile-desc">${escapeHtml(cyq.summary_vi || "")}</div>
             </div>`);
@@ -847,8 +847,8 @@ function renderStockDetail(data) {
           else if (fc.trailing_lock_rule && fc.trailing_lock_rule.summary_vi) extraLines.push(`🛡️ <b>Nguyên tắc khóa lãi:</b> ${escapeHtml(fc.trailing_lock_rule.summary_vi)}`);
           if (fu && fu.matched_price) extraLines.push(`📊 Phái sinh VN30: <b>${fu.matched_price}</b> (${fu.change_pts >= 0 ? "+" : ""}${fu.change_pts} điểm • Hợp đồng mở: ${Number(fu.open_interest || 0).toLocaleString("vi-VN")})`);
           if (extraLines.length) {
-            tiles.push(`<div class="pro-tile pro-tone-neutral">
-              <div class="pro-tile-head">🎯 Đầu Ngành, Quản Trị Vốn &amp; Khóa Lãi <span class="help-dot" data-help="pro-trail" tabindex="0">?</span></div>
+            tiles.push(`<div class="pro-tile pro-tile-clickable pro-tone-neutral" data-help="pro-trail" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+              <div class="pro-tile-head">🎯 Đầu Ngành, Quản Trị Vốn &amp; Khóa Lãi <span class="help-dot" aria-hidden="true">?</span></div>
               ${extraLines.map(x => `<div class="pro-tile-desc">${x}</div>`).join("")}
             </div>`);
           }
@@ -3054,12 +3054,63 @@ function renderNews(data) {
     openMode = null;
   }
 
+  let readerModal = null;
+  function closeReaderModal() {
+    if (readerModal) readerModal.hidden = true;
+  }
+  function openReaderModal(targetEl) {
+    hide();
+    const key = targetEl.getAttribute("data-help");
+    const info = helpContent(key);
+    if (!readerModal) {
+      readerModal = document.createElement("div");
+      readerModal.className = "pro-reader-backdrop";
+      readerModal.hidden = true;
+      readerModal.innerHTML = `
+        <div class="pro-reader-shell" role="dialog" aria-modal="true">
+          <div class="pro-reader-pane pro-reader-main">
+            <div class="pro-reader-head">
+              <span class="pro-reader-title"></span>
+              <button type="button" class="help-popover-close pro-reader-close" aria-label="Đóng">×</button>
+            </div>
+            <div class="pro-reader-content"></div>
+          </div>
+          <div class="pro-reader-pane pro-reader-help">
+            <div class="pro-reader-head">
+              <span class="pro-reader-help-title">📖 Giải thích ý nghĩa</span>
+              <button type="button" class="help-popover-close pro-reader-close" aria-label="Đóng">×</button>
+            </div>
+            <div class="pro-reader-help-body"></div>
+          </div>
+        </div>`;
+      document.body.appendChild(readerModal);
+      readerModal.addEventListener("click", ev => {
+        if (ev.target === readerModal || ev.target.closest(".pro-reader-close")) closeReaderModal();
+      });
+    }
+    const clone = targetEl.cloneNode(true);
+    clone.querySelectorAll(".help-dot").forEach(el => el.remove());
+    const headEl = clone.querySelector(".pro-tile-head");
+    const titleHtml = headEl ? headEl.innerHTML : (info ? info.title : "Chi tiết");
+    if (headEl) headEl.remove();
+    readerModal.querySelector(".pro-reader-title").innerHTML = titleHtml;
+    readerModal.querySelector(".pro-reader-content").innerHTML = clone.innerHTML;
+    readerModal.querySelector(".pro-reader-help-title").textContent = info ? info.title : "📖 Giải thích ý nghĩa";
+    readerModal.querySelector(".pro-reader-help-body").innerHTML = info ? info.body : "";
+    readerModal.hidden = false;
+  }
+
   document.addEventListener("click", e => {
     const target = e.target.closest("[data-help]");
     if (pop && !pop.hidden && pop.contains(e.target)) return;
+    if (readerModal && !readerModal.hidden && readerModal.contains(e.target)) return;
     if (target) {
       e.stopPropagation();
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      if (target.getAttribute("data-expand-box") === "1") {
+        openReaderModal(target);
+        return;
+      }
       if (activeEl === target && pop && !pop.hidden) {
         if (openMode === "hover") openMode = "click";
         else hide();
@@ -3072,10 +3123,11 @@ function renderNews(data) {
   });
 
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape") { hide(); return; }
+    if (e.key === "Escape") { hide(); closeReaderModal(); return; }
     if ((e.key === "Enter" || e.key === " ") && document.activeElement && document.activeElement.matches("[data-help]")) {
       e.preventDefault();
-      showFor(document.activeElement, "click");
+      if (document.activeElement.getAttribute("data-expand-box") === "1") openReaderModal(document.activeElement);
+      else showFor(document.activeElement, "click");
     }
   });
 
@@ -3083,10 +3135,12 @@ function renderNews(data) {
     const target = e.target.matches && e.target.matches("[data-help]") ? e.target : null;
     if (!target) return;
     if (hoverTimer) clearTimeout(hoverTimer);
+    const delay = (target.getAttribute("data-expand-box") === "1" || target.classList.contains("mkt-idx-card") || target.classList.contains("mkt-avg-kpi")) ? 550 : HOVER_DELAY_MS;
     hoverTimer = setTimeout(() => {
       hoverTimer = null;
+      if (readerModal && !readerModal.hidden) return;
       showFor(target, "hover");
-    }, HOVER_DELAY_MS);
+    }, delay);
   }, true);
 
   document.addEventListener("pointerleave", e => {
@@ -3287,8 +3341,8 @@ function renderMarketOverview(data) {
           </div>
         </div>
         <div class="mkt-avg-kpi" data-help="mkt-green-avg" tabindex="0">
-          <div class="mkt-k-lbl">TB Đóng Xanh / Tham chiếu (20p) <span class="help-dot" aria-hidden="true">?</span></div>
-          <div class="mkt-k-val"><span class="color-up">${ma.avg20_pct_up != null ? `${ma.avg20_pct_up}%` : "--"}</span> xanh • <span class="color-ref">${ma.avg20_pct_flat != null ? `${ma.avg20_pct_flat}%` : "--"}</span> TC</div>
+          <div class="mkt-k-lbl">TB Đóng Xanh / Tham chiếu / Đỏ (20p) <span class="help-dot" aria-hidden="true">?</span></div>
+          <div class="mkt-k-val"><span class="color-up">${ma.avg20_pct_up != null ? `${ma.avg20_pct_up}%` : "--"}</span> xanh • <span class="color-ref">${ma.avg20_pct_flat != null ? `${ma.avg20_pct_flat}%` : "--"}</span> TC • <span class="color-down">${ma.avg20_pct_down != null ? `${ma.avg20_pct_down}%` : "--"}</span> đỏ</div>
         </div>
         <div class="mkt-avg-kpi" data-help="mkt-atr-slot" tabindex="0">
           <div class="mkt-k-lbl">Biến động TB (ATR) • Tỷ trọng chuẩn <span class="help-dot" aria-hidden="true">?</span></div>
