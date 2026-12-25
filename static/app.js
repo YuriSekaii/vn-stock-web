@@ -215,8 +215,12 @@ function initEventListeners() {
       openMarketIndex("VNINDEX");
       return;
     }
-    if (val === "VN30" || val === "VN30F1M") {
+    if (val === "VN30") {
       openMarketIndex("VN30");
+      return;
+    }
+    if (val === "VN30F1M" || val === "F1M") {
+      openMarketIndex("VN30F1M");
       return;
     }
     selectTicker(val);
@@ -2817,8 +2821,8 @@ function renderNews(data) {
       case "fc-up1":
         return {
           title: "Tăng 1p (Xác suất đóng cửa xanh phiên tới)",
-          body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới <b>tăng xanh (&gt;0%)</b> so với hôm nay (chưa tính khoảng <b>~13–14%</b> phiên đóng cửa tham chiếu đi ngang).</p>
-            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Đừng chỉ nhìn mốc cố định 50% — hãy so với <b>mặt bằng chung ở tab 🌐 Thị Trường</b>. Khi thị trường đang yếu (trung bình chỉ ~37% mã đóng xanh), mức 48–50% đã cao hơn hẳn trung bình thị trường (~55% xanh hoặc tham chiếu).</div>`
+          body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới <b>tăng xanh (&gt;0%)</b> so với hôm nay (chưa tính khoảng <b>~12–14%</b> phiên đóng cửa tham chiếu đi ngang).</p>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Đừng chỉ nhìn mốc cố định 50% — hãy so với ô <b>TB Đóng Xanh (20p)</b> ở tab <b>🌐 Thị Trường</b>. Khi thị trường đang yếu (trung bình chỉ khoảng 35–42% mã đóng xanh mỗi phiên), mức 48–50% đã cao hơn mặt bằng chung (~55% cơ hội đóng cửa xanh hoặc tham chiếu).</div>`
         };
       case "fc-up5":
         return {
@@ -2927,9 +2931,73 @@ function renderNews(data) {
         };
       case "pro-trail":
         return {
-          title: "🛡️ Khóa Lãi Tự Động & Phân Bổ Vốn Theo Biến Động",
-          body: `<p><b>Khóa lãi tự động:</b> Sau khi hàng đã về (T+2.5) và khoản lãi từng đạt từ <b>+6%</b> trở lên, hệ thống tự động đặt một mốc bảo vệ lãi ở cuối phiên (tối thiểu +1% hoặc lùi theo biên độ từ đỉnh gần nhất). Nếu giá đóng cửa giữ trên mốc này thì tiếp tục gồng lãi; thủng mốc này thì chốt giữ thành quả, không để lãi biến thành lỗ.</p>
-            <p><b>Phân bổ vốn theo độ biến động:</b> Mã biến động mạnh sẽ tự giảm tỷ trọng nhỏ hơn (10–14%/mã), mã ổn định giữ 18–24%/mã, và mỗi ngành tối đa 30% tổng vốn để tránh cả tài khoản sụt giảm cùng lúc.</p>`
+          title: "🛡️ Khóa Lãi Cuối Phiên (V21) & Quản Trị Vốn",
+          body: `<p><b>Khóa lãi tự động theo điều kiện thị trường (V21):</b> Khi thị trường ổn định, hệ thống giữ nguyên mục tiêu bán LO để không cắt non lãi. Chỉ khi phái sinh <b>VN30F1M chiết khấu phòng thủ</b> (lệch chuẩn 20p ≤ -0.50) hoặc <b>sổ lệnh 3 mức chuyển xả mạnh</b>, và khoản lãi sau T+2.5 đã vượt <b>+8%</b>, hệ thống mới tự bật mốc khóa lãi cuối phiên (tối thiểu +2% hoặc đỉnh trừ 2.0 ATR).</p>
+            <p><b>Quản trị vốn:</b> Bình thường tối đa <b>20% vốn/mã</b> (5 mã). Khi rủi ro sập thị trường ≥80%, tự hạ xuống <b>12% vốn/mã</b>; mỗi ngành không quá 2 mã / 30% tổng vốn.</p>`
+        };
+      case "mkt-vnindex": {
+        const d = (marketOverviewData && marketOverviewData.indices && marketOverviewData.indices.VNINDEX) || {};
+        return {
+          title: "VN-Index (Chỉ số chung toàn sàn HOSE)",
+          body: `<p>Phản ánh sức khỏe chung của toàn bộ cổ phiếu trên sàn HOSE. Hiện tại <b>${d.close ?? "--"}</b> điểm (${_fmtSignedPct(d.change_pct)} trong 1 phiên; ${_fmtSignedPct(d.ret_20d_pct)} trong 20 phiên).</p>
+            <ul>
+              <li><b>So với MA20 / MA50:</b> Dưới cả 2 đường là xu hướng yếu; trên cả 2 đường là xu hướng tăng khỏe.</li>
+              <li><b>RSI (14):</b> Dưới 30 là vùng quá bán (dễ có nhịp hồi kỹ thuật); trên 70 là vùng nóng.</li>
+              <li><b>Vị trí 60p:</b> 0% là sát đáy 3 tháng, 100% là sát đỉnh 3 tháng.</li>
+            </ul>
+            <div class="help-tip"><b>Mẹo:</b> Bấm vào thẻ VN-Index để đổi biểu đồ bên dưới sang VN-Index.</div>`
+        };
+      }
+      case "mkt-vn30": {
+        const d = (marketOverviewData && marketOverviewData.indices && marketOverviewData.indices.VN30) || {};
+        return {
+          title: "VN30 (Nhóm 30 cổ phiếu vốn hóa & thanh khoản lớn nhất)",
+          body: `<p>Đại diện cho dòng tiền lớn (ngân hàng, trụ lớn, quỹ đầu tư). Hiện tại <b>${d.close ?? "--"}</b> điểm (${_fmtSignedPct(d.change_pct)} trong 1 phiên; ${_fmtSignedPct(d.ret_20d_pct)} trong 20 phiên).</p>
+            <div class="help-tip"><b>Cách đọc:</b> Khi VN30 giữ giá tốt hơn VN-Index, dòng tiền đang ưu tiên cổ phiếu trụ; khi cả hai cùng yếu dưới MA20/MA50 thì nên mua chậm và chia nhỏ lệnh LO.</div>`
+        };
+      }
+      case "mkt-vn30f1m": {
+        const dr = (marketOverviewData && marketOverviewData.derivatives) || {};
+        const ma = (marketOverviewData && marketOverviewData.market_avg) || {};
+        return {
+          title: "Phái sinh VN30F1M & Cơ chế Khóa lãi tự động V21",
+          body: `<p>Hợp đồng tương lai VN30 tháng gần nhất phản ánh kỳ vọng phòng thủ của dòng tiền tổ chức.</p>
+            <ul>
+              <li><b>Chênh lệch (Basis):</b> Giá F1M trừ VN30 cơ sở. Khi F1M chiết khấu sâu (thấp hơn VN30 nhiều), tổ chức đang phòng thủ rủi ro giảm.</li>
+              <li><b>Lệch chuẩn 20p (${dr.basis_z20 != null ? dr.basis_z20 : "--"}):</b> Nếu giảm xuống <b>≤ -0.50</b>, hệ thống V21 tự động bật chế độ <b>khóa lãi cuối phiên</b> cho các mã đang lãi trên +8%. Hiện tại: <b>${dr.profit_lock_armed ? "ĐANG BẬT" : "Ổn định (để lãi chạy)"}</b>.</li>
+              <li><b>USD/VND 20p (${_fmtSignedPct(ma.usdvnd_ret20_pct)}):</b> Đồng USD tăng mạnh thường tạo áp lực bán ròng khối ngoại.</li>
+              <li><b>Căng thẳng sập (${ma.crash_stress != null ? Math.round(ma.crash_stress * 100) + "%" : "--"}):</b> Từ <b>80%</b> trở lên, hệ thống tự hạ tỷ trọng mua mới từ 20% xuống 12%/mã để giữ tiền mặt an toàn.</li>
+            </ul>
+            <div class="help-tip"><b>Mẹo:</b> Bấm vào thẻ VN30F1M để xem biểu đồ nến 6 tháng của phái sinh bên dưới.</div>`
+        };
+      }
+      case "mkt-breadth": {
+        const ma = (marketOverviewData && marketOverviewData.market_avg) || {};
+        return {
+          title: "Độ rộng thị trường (Trên MA20 / MA50)",
+          body: `<p>Hiện có <b>${ma.breadth_ma20_pct ?? "--"}%</b> cổ phiếu nằm trên đường trung bình 20 phiên và <b>${ma.breadth_ma50_pct ?? "--"}%</b> trên 50 phiên.</p>
+            <div class="help-tip"><b>Cách đọc:</b> Dưới 25% là thị trường đang yếu/quá bán (dễ có rung lắc mạnh, nên kê lệnh mua LO sâu hơn); trên 60% là thị trường lan tỏa tăng khỏe.</div>`
+        };
+      }
+      case "mkt-ret-avg":
+        return {
+          title: "Biến động trung bình toàn sàn (1p / 5p / 20p)",
+          body: `<p>Mức tăng/giảm bình quân của toàn bộ các mã cổ phiếu thanh khoản trên thị trường trong 1 phiên, 1 tuần (5p) và 1 tháng (20p).</p>
+            <div class="help-tip"><b>Cách dùng:</b> So mức tăng/giảm 20 phiên của mã bạn đang xem với con số này để biết mã đó đang khỏe hơn hay yếu hơn mặt bằng chung.</div>`
+        };
+      case "mkt-green-avg": {
+        const ma = (marketOverviewData && marketOverviewData.market_avg) || {};
+        return {
+          title: "Tỷ lệ đóng xanh / tham chiếu trung bình 20 phiên",
+          body: `<p>Thống kê thực tế 20 phiên gần nhất trên <b>${ma.n_stocks || 0}</b> cổ phiếu thanh khoản: trung bình mỗi ngày chỉ có <b>${ma.avg20_pct_up ?? "--"}%</b> mã đóng cửa xanh (&gt;0%), <b>${ma.avg20_pct_flat ?? "--"}%</b> mã đứng tham chiếu (0%), và <b>${ma.avg20_pct_down ?? "--"}%</b> mã đóng đỏ (&lt;0%).</p>
+            <div class="help-tip"><b>Đây là mốc chuẩn để đọc ô "Tăng 1p":</b> Nếu 1 cổ phiếu có <b>Tăng 1p = 48–50%</b> trong khi trung bình toàn sàn chỉ <b>${ma.avg20_pct_up ?? "--"}%</b>, nghĩa là mã đó đang có xác suất đóng xanh cao hơn hẳn mặt bằng chung!</div>`
+        };
+      }
+      case "mkt-atr-slot":
+        return {
+          title: "Biến động trung bình (ATR) & Tỷ trọng vốn chuẩn",
+          body: `<p><b>ATR%/phiên</b> cho biết biên độ dao động giá bình quân mỗi ngày của cổ phiếu trên thị trường. Biên độ càng lớn thì giá càng rung lắc mạnh.</p>
+            <div class="help-tip"><b>Tỷ trọng chuẩn:</b> Bình thường tối đa <b>20% vốn/mã</b> (5 mã). Khi chỉ số căng thẳng sập lên ≥80%, hệ thống tự giảm còn <b>12% vốn/mã</b> để bảo vệ tài khoản.</div>`
         };
       default:
         return null;
@@ -3054,7 +3122,7 @@ function initMarketView() {
 }
 
 function openMarketIndex(sym) {
-  selectedMarketIndex = sym === "VN30" ? "VN30" : "VNINDEX";
+  selectedMarketIndex = (sym === "VN30" || sym === "VN30F1M") ? sym : "VNINDEX";
   document.querySelectorAll(".mkt-sw-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-index") === selectedMarketIndex));
   showView("view-market");
   if (marketOverviewData) renderMarketChart(selectedMarketIndex);
@@ -3115,11 +3183,12 @@ function renderMarketOverview(data) {
     const chgCls = _toneCls(d.change_pct);
     const signPts = d.change_pts > 0 ? `+${d.change_pts.toFixed(2)}` : d.change_pts.toFixed(2);
     const badgeCls = d.trend_tone === "up" ? "mkt-badge-up" : (d.trend_tone === "down" ? "mkt-badge-down" : "mkt-badge-neu");
+    const helpKey = sym === "VNINDEX" ? "mkt-vnindex" : "mkt-vn30";
     html += `
-      <div class="rank-card mkt-idx-card${activeCls}" data-pick-idx="${sym}" title="Bấm để xem biểu đồ ${sym}">
+      <div class="rank-card mkt-idx-card${activeCls}" data-pick-idx="${sym}" data-help="${helpKey}" tabindex="0" title="Bấm để xem biểu đồ ${sym} và giải thích">
         <div class="mkt-idx-head">
           <div>
-            <div class="mkt-idx-sym">${escapeHtml(sym === "VNINDEX" ? "VN-Index" : "VN30")}</div>
+            <div class="mkt-idx-sym">${escapeHtml(sym === "VNINDEX" ? "VN-Index" : "VN30")} <span class="help-dot" aria-hidden="true">?</span></div>
             <div class="mkt-idx-name">${escapeHtml(d.name_vi || "")}</div>
           </div>
           <span class="mkt-badge ${badgeCls}">${escapeHtml(d.trend_vi || "")}</span>
@@ -3139,18 +3208,19 @@ function renderMarketOverview(data) {
       </div>`;
   });
 
-  const fPxRaw = f1m ? (f1m.matched_price || f1m.price) : null;
+  const fPxRaw = f1m ? (f1m.matched_price || f1m.price) : ((idxMap.VN30F1M || {}).close);
   const fPx = fPxRaw ? Number(fPxRaw).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "--";
   const fBasis = f1m && f1m.basis_pts != null ? `${f1m.basis_pts > 0 ? "+" : ""}${Number(f1m.basis_pts).toFixed(1)}đ (${_fmtSignedPct(f1m.basis_pct)})` : "--";
   const lockCls = deriv.profit_lock_armed ? "mkt-badge-down" : "mkt-badge-up";
   const lockTxt = deriv.profit_lock_armed ? "🛡️ Khóa lãi V21: ĐANG BẬT" : "✅ Khóa lãi V21: Để lãi chạy";
   const cal = deriv.calendar || {};
   const expTxt = cal.days_to_expiry != null ? `Còn ${cal.days_to_expiry} ngày tới đáo hạn (${cal.next_expiry_date || "--"})` : "";
+  const f1mActiveCls = selectedMarketIndex === "VN30F1M" ? " mkt-card-active" : "";
   html += `
-    <div class="rank-card mkt-idx-card">
+    <div class="rank-card mkt-idx-card${f1mActiveCls}" data-pick-idx="VN30F1M" data-help="mkt-vn30f1m" tabindex="0" title="Bấm để xem biểu đồ VN30F1M và giải thích">
       <div class="mkt-idx-head">
         <div>
-          <div class="mkt-idx-sym">VN30F1M</div>
+          <div class="mkt-idx-sym">VN30F1M <span class="help-dot" aria-hidden="true">?</span></div>
           <div class="mkt-idx-name">Hợp đồng tương lai &amp; Khóa lãi V21</div>
         </div>
         <span class="mkt-badge ${lockCls}">${lockTxt}</span>
@@ -3199,29 +3269,29 @@ function renderMarketOverview(data) {
         <div class="mkt-b-dn" style="width:${ma.pct_down || 0}%"></div>
       </div>
       <div class="mkt-breadth-legend">
-        <span class="color-up">▲ Tăng: <b>${ma.cnt_up || 0}</b> (${ma.pct_up || 0}%${ma.cnt_ceil ? ` • Trần: ${ma.cnt_ceil}` : ""})</span>
+        <span class="color-up">▲ Phiên gần nhất Tăng: <b>${ma.cnt_up || 0}</b> (${ma.pct_up || 0}%${ma.cnt_ceil ? ` • Trần: ${ma.cnt_ceil}` : ""})</span>
         <span class="color-ref">■ Tham chiếu: <b>${ma.cnt_flat || 0}</b> (${ma.pct_flat || 0}%)</span>
         <span class="color-down">▼ Giảm: <b>${ma.cnt_down || 0}</b> (${ma.pct_down || 0}%${ma.cnt_floor ? ` • Sàn: ${ma.cnt_floor}` : ""})</span>
       </div>
       <div class="mkt-avg-kpis">
-        <div class="mkt-avg-kpi">
-          <div class="mkt-k-lbl">Trên MA20 / MA50</div>
+        <div class="mkt-avg-kpi" data-help="mkt-breadth" tabindex="0">
+          <div class="mkt-k-lbl">Trên MA20 / MA50 <span class="help-dot" aria-hidden="true">?</span></div>
           <div class="mkt-k-val">${ma.breadth_ma20_pct != null ? `${ma.breadth_ma20_pct}%` : "--"} / ${ma.breadth_ma50_pct != null ? `${ma.breadth_ma50_pct}%` : "--"}</div>
         </div>
-        <div class="mkt-avg-kpi">
-          <div class="mkt-k-lbl">TB Toàn Sàn (1p / 5p / 20p)</div>
+        <div class="mkt-avg-kpi" data-help="mkt-ret-avg" tabindex="0">
+          <div class="mkt-k-lbl">TB Toàn Sàn (1p / 5p / 20p) <span class="help-dot" aria-hidden="true">?</span></div>
           <div class="mkt-k-val">
             <span class="${_toneCls(ma.avg_ret1_pct)}">${_fmtSignedPct(ma.avg_ret1_pct)}</span> /
             <span class="${_toneCls(ma.avg_ret5_pct)}">${_fmtSignedPct(ma.avg_ret5_pct)}</span> /
             <span class="${_toneCls(ma.avg_ret20_pct)}">${_fmtSignedPct(ma.avg_ret20_pct)}</span>
           </div>
         </div>
-        <div class="mkt-avg-kpi">
-          <div class="mkt-k-lbl">TB Tăng 1p / 5p (các mã đã quét${ma.n_scored ? `: ${ma.n_scored}` : ""})</div>
-          <div class="mkt-k-val">${ma.avg_p_up_1d != null ? `${ma.avg_p_up_1d}%` : "--"} / ${ma.avg_p_up_5d != null ? `${ma.avg_p_up_5d}%` : "--"}</div>
+        <div class="mkt-avg-kpi" data-help="mkt-green-avg" tabindex="0">
+          <div class="mkt-k-lbl">TB Đóng Xanh / Tham chiếu (20p) <span class="help-dot" aria-hidden="true">?</span></div>
+          <div class="mkt-k-val"><span class="color-up">${ma.avg20_pct_up != null ? `${ma.avg20_pct_up}%` : "--"}</span> xanh • <span class="color-ref">${ma.avg20_pct_flat != null ? `${ma.avg20_pct_flat}%` : "--"}</span> TC</div>
         </div>
-        <div class="mkt-avg-kpi">
-          <div class="mkt-k-lbl">Biến động TB (ATR) • Tỷ trọng chuẩn</div>
+        <div class="mkt-avg-kpi" data-help="mkt-atr-slot" tabindex="0">
+          <div class="mkt-k-lbl">Biến động TB (ATR) • Tỷ trọng chuẩn <span class="help-dot" aria-hidden="true">?</span></div>
           <div class="mkt-k-val">${ma.avg_atr_pct != null ? `${ma.avg_atr_pct}%/p` : "--"} • ${slotTxt}</div>
         </div>
       </div>
@@ -3234,11 +3304,12 @@ function renderMarketOverview(data) {
 
 function renderMarketChart(sym) {
   if (!marketOverviewData || !marketOverviewData.indices) return;
-  const d = marketOverviewData.indices[sym] || marketOverviewData.indices.VNINDEX || marketOverviewData.indices.VN30;
+  const d = marketOverviewData.indices[sym] || marketOverviewData.indices.VNINDEX || marketOverviewData.indices.VN30 || marketOverviewData.indices.VN30F1M;
   if (!d || !d.candles || !d.candles.length) return;
   const titleEl = document.getElementById("mkt-chart-title");
   const metaEl = document.getElementById("mkt-chart-meta");
-  if (titleEl) titleEl.textContent = `📈 Biểu đồ ${d.symbol === "VNINDEX" ? "VN-Index" : "VN30"} (6 tháng gần nhất • kèm MA20 & MA50)`;
+  const dispName = d.symbol === "VNINDEX" ? "VN-Index" : d.symbol;
+  if (titleEl) titleEl.textContent = `📈 Biểu đồ ${dispName} (6 tháng gần nhất • kèm MA20 & MA50)`;
   if (metaEl) metaEl.textContent = `MA20: ${d.ma20 != null ? d.ma20.toLocaleString("vi-VN") : "--"} • MA50: ${d.ma50 != null ? d.ma50.toLocaleString("vi-VN") : "--"} • Đỉnh/Đáy 60p: ${d.high_60d} / ${d.low_60d}`;
 
   const cs = d.candles;
