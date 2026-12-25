@@ -757,9 +757,7 @@ function renderStockDetail(data) {
               .map(x => `<span class="ob-lv ob-ask">B${x.lv}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join("");
             const curPx = (meta && meta.current_price) || ob.close_price || 0;
             const midChip = curPx > 0 ? `<span class="ob-lv ob-mid">Khớp: <b>${plain(curPx)}</b></span>` : `<span class="ob-sep">|</span>`;
-            const rngTxt = (ob.exp_lo1_price && ob.exp_hi1_price)
-              ? ` • Dự kiến phiên tới: <b>${plain(ob.exp_lo1_price)} – ${plain(ob.exp_hi1_price)}đ</b>` : "";
-            obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> • Lệch sổ lệnh: <b>${ob.obi_w_pct > 0 ? "+" : ""}${ob.obi_w_pct}%</b>${rngTxt}</div>`);
+            obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> • Lệch sổ lệnh: <b>${ob.obi_w_pct > 0 ? "+" : ""}${ob.obi_w_pct}%</b></div>`);
             if (bidRow || askRow) {
               obLines.push(`<div class="fc-ob-ladder">${bidRow}${midChip}${askRow}</div>`);
             }
