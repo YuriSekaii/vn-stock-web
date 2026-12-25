@@ -1729,7 +1729,29 @@ body {
 .fc-ob-box.tone-up { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.09); }
 .fc-ob-box.tone-down { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.10); }
 .fc-ob-head { font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 5px; }
-.fc-ob-stats { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.fc-ob-stats { font-size: 13px; color: var(--text-secondary); line-height: 1.6; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ob-imb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+.ob-imb-pill.imb-up {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+.ob-imb-pill.imb-down {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
 .fc-ob-ladder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; }
 .ob-lv { display: inline-block; padding: 2px 7px; border-radius: 5px; }
 .ob-bid { background: rgba(34, 197, 94, 0.14); color: #86efac; }

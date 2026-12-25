@@ -758,7 +758,10 @@ function renderStockDetail(data) {
               .map(x => `<span class="ob-lv ob-ask">B${x.lv}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join("");
             const curPx = (meta && meta.current_price) || ob.close_price || 0;
             const midChip = curPx > 0 ? `<span class="ob-lv ob-mid">Khớp: <b>${plain(curPx)}</b></span>` : `<span class="ob-sep">|</span>`;
-            obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> • Lệch sổ lệnh: <b>${ob.obi_w_pct > 0 ? "+" : ""}${ob.obi_w_pct}%</b></div>`);
+            const obiVal = Number(ob.obi_w_pct || 0);
+            const obiTone = obiVal >= 15 ? "imb-up" : (obiVal <= -15 ? "imb-down" : "imb-mid");
+            const obiSign = obiVal > 0 ? "+" : "";
+            obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> <span class="ob-imb-pill ${obiTone}" data-help="fc-ob-imb" tabindex="0">Lệch sổ lệnh: <b>${obiSign}${ob.obi_w_pct}%</b><span class="help-dot">?</span></span></div>`);
             if (bidRow || askRow) {
               obLines.push(`<div class="fc-ob-ladder">${bidRow}${midChip}${askRow}</div>`);
             }
@@ -2647,6 +2650,29 @@ function renderNews(data) {
           title: "Nguy Cơ Sàn 5p",
           body: `<p>Hiện là <b>${dr.p_floor_hit_5d}%</b> — xác suất cổ phiếu có ít nhất một lần chạm <b>giá sàn</b> trong 5 phiên tới. Đây là mức cảnh báo rủi ro cao.</p>`
         };
+      case "fc-ob-imb": {
+        const ob = fc && fc.orderbook_flow && fc.orderbook_flow.ob3;
+        if (!ob) return null;
+        const v = Number(ob.obi_w_pct || 0);
+        const s = v > 0 ? "+" : "";
+        const fmtV = n => Number(n || 0).toLocaleString("vi-VN");
+        const stateText = v >= 30
+          ? "bên mua đang kê dày áp đảo bên bán (lực cầu đỡ giá mạnh)"
+          : (v <= -30
+            ? "bên bán đang chặn dày áp đảo bên mua (áp lực đè giá lớn)"
+            : "lực kê mua và kê bán 3 mức đang giằng co khá cân bằng");
+        return {
+          title: "⚖️ Lệch Sổ Lệnh 3 Mức",
+          body: `<p>Hiện là <b>${s}${ob.obi_w_pct}%</b> (dư mua 3 mức <b>${fmtV(ob.total_bid_3)}</b> cp so với dư bán 3 mức <b>${fmtV(ob.total_ask_3)}</b> cp) — cho thấy ${stateText}.</p>
+            <p>Chỉ số này đo độ chênh lệch giữa bên mua và bên bán trong 3 mức giá chờ khớp, có ưu tiên cao hơn cho mức sát giá nhất (<b>M1 / B1</b>) so với mức xa hơn (<b>M2–M3 / B2–B3</b>).</p>
+            <ul>
+              <li><b>+30% đến +100%:</b> Cầu kê mua áp đảo, dễ mở cửa xanh hoặc kéo giá cuối phiên.</li>
+              <li><b>-29% đến +29%:</b> Cung cầu 3 mức cân bằng.</li>
+              <li><b>-30% đến -100%:</b> Cung kê bán đè nặng, nên kiên nhẫn chờ áp lực bán dịu xuống.</li>
+            </ul>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Luôn xem kèm dòng <b>Hành vi sổ lệnh</b> và <b>tiền lớn 5 phiên</b> bên dưới để tránh trường hợp kê mua ảo hoặc nhỏ lẻ mua trong khi tiền lớn đang xả.</div>`
+        };
+      }
       case "fc-ll":
         return {
           title: "⚠️ Thanh Khoản Thấp",
