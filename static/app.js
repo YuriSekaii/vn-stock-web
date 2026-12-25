@@ -1131,7 +1131,35 @@ function renderPlotlyChart(data) {
     annotations: annotations
   };
 
-  Plotly.react("plotly-stock-chart", traces, layout, { responsive: true, displayModeBar: false });
+  _ensurePlotlyViLocale();
+  Plotly.react("plotly-stock-chart", traces, layout, { responsive: true, displayModeBar: false, locale: "vi" });
+}
+
+function _ensurePlotlyViLocale() {
+  if (typeof Plotly === "undefined" || window._plotlyViReady) return;
+  try {
+    Plotly.register({
+      moduleType: "locale",
+      name: "vi",
+      dictionary: {
+        "Double-click to zoom back out": "Nhấp đúp chuột vào biểu đồ để thu nhỏ lại như ban đầu",
+        "Double-click on legend to isolate one trace": "Nhấp đúp vào chú thích để xem riêng một đường",
+        "Click and drag to zoom": "Kéo chuột để phóng to vùng cần xem",
+        "Click and drag to pan": "Kéo chuột để di chuyển biểu đồ",
+        "Zoom": "Phóng to",
+        "Pan": "Di chuyển",
+        "Autoscale": "Tự căn chỉnh",
+        "Reset axes": "Đặt lại biểu đồ"
+      },
+      format: {
+        days: ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"],
+        shortDays: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
+        months: ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"],
+        shortMonths: ["Th1", "Th2", "Th3", "Th4", "Th5", "Th6", "Th7", "Th8", "Th9", "Th10", "Th11", "Th12"]
+      }
+    });
+    window._plotlyViReady = true;
+  } catch (_) {}
 }
 
 // ================= Tables Render =================
@@ -3413,6 +3441,7 @@ function renderMarketChart(sym) {
     yaxis2: { domain: [0, 0.20], color: "#94a3b8", gridcolor: "#1e293b", title: "KL" }
   };
   if (typeof Plotly !== "undefined") {
-    Plotly.react("plotly-market-chart", traces, layout, { responsive: true, displayModeBar: false });
+    _ensurePlotlyViLocale();
+    Plotly.react("plotly-market-chart", traces, layout, { responsive: true, displayModeBar: false, locale: "vi" });
   }
 }
