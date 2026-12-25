@@ -763,6 +763,14 @@ function renderStockDetail(data) {
             }
             const hasPos = Boolean(adv && adv.has_position);
             const guardTxt = hasPos ? ob.sell_guard_vi : ob.buy_guard_vi;
+            if (ob.action_state_vi) {
+              const aTone = ob.action_state_tone === "up" ? "dir-up" : (ob.action_state_tone === "down" ? "dir-down" : "");
+              const mvTxt = (ob.p_big_range_1d != null) ? ` • Khả năng rung lắc mạnh phiên tới: <b>${ob.p_big_range_1d}%</b>` : "";
+              obLines.push(`<div class="fc-ob-state">🔎 Hành vi sổ lệnh: <b class="${aTone}">${escapeHtml(ob.action_state_vi)}</b>${mvTxt}</div>`);
+            }
+            if (ob.vol_alert_vi && ob.vol_level === "high") {
+              obLines.push(`<div class="fc-rec-warn">⚡ ${escapeHtml(ob.vol_alert_vi)}</div>`);
+            }
             if (guardTxt) {
               obLines.push(`<div class="fc-ob-guard">💡 <b>Gợi ý đặt lệnh:</b> ${escapeHtml(guardTxt)} ${ob.atc_vi ? escapeHtml(ob.atc_vi) : ""}</div>`);
             }

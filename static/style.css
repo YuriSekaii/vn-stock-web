@@ -1737,6 +1737,7 @@ body {
 .ob-mid { background: rgba(234, 179, 8, 0.16); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.35); }
 .ob-sep { color: var(--text-muted); font-weight: 700; padding: 0 2px; }
 .fc-ob-guard { font-size: 13.5px; color: var(--text-primary); margin-top: 6px; line-height: 1.45; }
+.fc-ob-state { font-size: 13px; color: var(--text-secondary); margin-top: 6px; line-height: 1.45; }
 .fc-ob-flow { font-size: 13px; color: var(--text-secondary); margin-top: 5px; }
 
 /* ================= Interactive Help Popover ================= */
