@@ -651,7 +651,7 @@ function renderStockDetail(data) {
     // Situational Price Forecast, Calibrated Direction & Stopping Zones, and Underwater Recovery Strip
     const fcEl = document.getElementById("card-forecast-strip");
     if (fcEl) {
-      if (fc && (fc.situational || fc.direction || fc.stopping_zones || fc.recovery_exit)) {
+      if (fc && (fc.situational || fc.direction || fc.stopping_zones || fc.recovery_exit || fc.orderbook_flow)) {
         const pills = [];
         const sz = fc.stopping_zones || null;
         if (sz && sz.floor_5d_min && sz.floor_5d_max) {
@@ -731,8 +731,49 @@ function renderStockDetail(data) {
           </div>`;
         }
 
+        // Live 3-Level Order-Book & Institutional Flow Card (Stage-2 Specialist)
+        let obHtml = "";
+        const obf = fc.orderbook_flow || null;
+        if (obf && (obf.ob3 || obf.flow)) {
+          const ob = obf.ob3 || null;
+          const fl = obf.flow || null;
+          const tone = ob ? (ob.tone === "up" ? "tone-up" : (ob.tone === "down" ? "tone-down" : "tone-neutral")) : "tone-neutral";
+          const headTitle = ob ? escapeHtml(ob.label_vi || "Sổ lệnh 3 mức") : "Dòng tiền 5 phiên gần nhất";
+          const obLines = [];
+          if (ob) {
+            const fmtVol = (v) => Number(v || 0).toLocaleString("vi-VN");
+            const bidRow = (ob.bids || []).filter(x => x.price > 0 || x.vol > 0)
+              .map((x, idx) => `<span class="ob-lv ob-bid">M${idx + 1}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join(" ");
+            const askRow = (ob.asks || []).filter(x => x.price > 0 || x.vol > 0)
+              .map((x, idx) => `<span class="ob-lv ob-ask">B${idx + 1}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join(" ");
+            const rngTxt = (ob.exp_lo1_price && ob.exp_hi1_price)
+              ? ` • Dự kiến phiên tới: <b>${plain(ob.exp_lo1_price)} – ${plain(ob.exp_hi1_price)}đ</b>` : "";
+            obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> • Lệch sổ lệnh: <b>${ob.obi_w_pct > 0 ? "+" : ""}${ob.obi_w_pct}%</b>${rngTxt}</div>`);
+            if (bidRow || askRow) {
+              obLines.push(`<div class="fc-ob-ladder"><div>${bidRow}</div><div>${askRow}</div></div>`);
+            }
+            const hasPos = Boolean(adv && adv.has_position);
+            const guardTxt = hasPos ? ob.sell_guard_vi : ob.buy_guard_vi;
+            if (guardTxt) {
+              obLines.push(`<div class="fc-ob-guard">💡 <b>Gợi ý đặt lệnh:</b> ${escapeHtml(guardTxt)} ${ob.atc_vi ? escapeHtml(ob.atc_vi) : ""}</div>`);
+            }
+          }
+          if (fl) {
+            const flParts = [];
+            if (fl.whale_vi) flParts.push(escapeHtml(fl.whale_vi));
+            if (fl.foreign_5d_bil != null) flParts.push(`Khối ngoại 5p: <b>${fl.foreign_5d_bil >= 0 ? "+" : ""}${fl.foreign_5d_bil} tỷ</b>`);
+            if (fl.prop_5d_bil != null && fl.prop_5d_bil !== 0) flParts.push(`Tự doanh 5p: <b>${fl.prop_5d_bil >= 0 ? "+" : ""}${fl.prop_5d_bil} tỷ</b>`);
+            if (flParts.length) obLines.push(`<div class="fc-ob-flow">🐋 ${flParts.join(" • ")}</div>`);
+            if (fl.retail_trap_vi) obLines.push(`<div class="fc-rec-warn">⚠️ ${escapeHtml(fl.retail_trap_vi)}</div>`);
+          }
+          obHtml = `<div class="fc-ob-box ${tone}">
+            <div class="fc-ob-head">📊 SỔ LỆNH 3 MỨC & DÒNG TIỀN: <b>${headTitle}</b></div>
+            ${obLines.join("")}
+          </div>`;
+        }
+
         const noteHtml = fc.market_note_vi ? `<div class="fc-note">🌍 ${escapeHtml(fc.market_note_vi)}</div>` : "";
-        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${recHtml}${noteHtml}`;
+        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${obHtml}${recHtml}${noteHtml}`;
         fcEl.style.display = (pills.length || dirHtml || recHtml || noteHtml) ? "block" : "none";
       } else {
         fcEl.style.display = "none";
