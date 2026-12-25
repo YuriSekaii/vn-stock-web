@@ -3123,7 +3123,7 @@ function renderNews(data) {
         </div>`;
       document.body.appendChild(readerModal);
       readerModal.addEventListener("click", ev => {
-        if (ev.target === readerModal || ev.target.closest(".pro-reader-close")) closeReaderModal();
+        if (!ev.target.closest(".pro-reader-pane") || ev.target.closest(".pro-reader-close")) closeReaderModal();
       });
     }
     const clone = targetEl.cloneNode(true);

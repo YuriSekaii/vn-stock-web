@@ -2511,7 +2511,7 @@ body {
 .pro-reader-shell {
   display: grid;
   grid-template-columns: minmax(270px, 0.78fr) minmax(380px, 1.45fr);
-  align-items: start;
+  align-items: stretch;
   gap: 16px;
   width: min(1180px, 96vw);
   max-height: 92vh;
