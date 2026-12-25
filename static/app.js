@@ -190,6 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   initEventListeners();
+  syncAppVersion();
   initAccountDialog();
   initPortfolioView();
   initRankingView();
@@ -2066,9 +2067,28 @@ function alertKey(ev) {
 
 // Unread alerts: a count on the bell, "(N)" before the tab name and a red dot on the tab icon, like social sites.
 // They stay until the bell is opened. (A web page cannot make the taskbar button glow; only the browser can.)
-const BASE_TITLE = document.title;
+let baseTitle = document.title;
 let alertUnread = 0;
 let baseIconLinks = null;
+
+async function syncAppVersion() {
+  try {
+    const res = await fetch("api/health", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const ver = data && typeof data.version === "string" ? data.version.trim() : "";
+    if (!/^V\d+$/i.test(ver)) return;
+    const badge = document.getElementById("app-version-badge") || document.querySelector(".brand-badge");
+    if (badge) {
+      badge.textContent = ver;
+      badge.title = `Phiên bản hệ thống hiện tại: ${ver}`;
+    }
+    baseTitle = /•\s*V\d+/i.test(baseTitle)
+      ? baseTitle.replace(/•\s*V\d+/i, `• ${ver}`)
+      : `${baseTitle} • ${ver}`;
+    document.title = alertUnread ? `(${alertUnread}) ${baseTitle}` : baseTitle;
+  } catch (_) {}
+}
 
 function setAlertBadge(n) {
   alertUnread = n;
@@ -2076,7 +2096,7 @@ function setAlertBadge(n) {
   count.textContent = String(n);
   count.style.display = n ? "inline" : "none";
   document.getElementById("alert-bell").classList.toggle("has-alert", n > 0);
-  document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE;
+  document.title = n ? `(${n}) ${baseTitle}` : baseTitle;
   setIconBadge(n);
 }
 
