@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="static/favicon.png?v=2">
   <link rel="shortcut icon" href="static/favicon.ico?v=2">
 
-  <link rel="stylesheet" href="static/style.css?v=60a916d1">
+  <link rel="stylesheet" href="static/style.css?v=f882b3e3">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -56,6 +56,7 @@
   <!-- Top-level views -->
   <nav class="view-nav">
     <button class="view-btn active" data-view="view-stock">📈 Xem Từng Mã</button>
+    <button class="view-btn" data-view="view-market">🌐 Thị Trường (VN-Index / VN30)</button>
     <button class="view-btn" data-view="view-portfolio">🛡️ Xử Lý Danh Mục</button>
     <button class="view-btn" data-view="view-ranking">🏆 Gợi Ý Mã Nên Mua</button>
     <button class="view-btn" data-view="view-news">📰 Quét Tin Tức <span class="beta-badge">BETA</span></button>
@@ -67,7 +68,7 @@
       <div>
         <div class="section-label">📋 Danh Mục Theo Dõi (<span id="watchlist-count">0</span> Mã)</div>
         <div class="search-box">
-          <input type="text" id="search-ticker-input" class="search-input" placeholder="Mã khác" maxlength="7">
+          <input type="text" id="search-ticker-input" class="search-input" placeholder="Mã / VNINDEX" maxlength="10">
           <button id="btn-search-ticker" class="btn-search">Xem</button>
           <button id="btn-save-ticker" class="btn-save-quick" title="Xem và lưu mã này vào Bấm Nhanh">⭐ Lưu</button>
         </div>
@@ -420,6 +421,37 @@
     </section>
   </div>
 
+  <!-- Market Overview View (VN-Index / VN30 / Market Average) -->
+  <div class="rank-container view-panel" id="view-market" style="display: none;">
+    <section class="rank-header-card">
+      <div>
+        <div class="rank-title">🌐 Toàn Cảnh Thị Trường (VN-Index &amp; VN30)</div>
+        <div class="rank-subtitle" id="mkt-subtitle">Độ rộng, mặt bằng tăng/giảm trung bình toàn sàn, phái sinh VN30F1M và xu hướng chỉ số.</div>
+      </div>
+      <div class="rank-controls">
+        <div class="mkt-index-switch" id="mkt-index-switch">
+          <button class="mkt-sw-btn active" data-index="VNINDEX">VN-Index</button>
+          <button class="mkt-sw-btn" data-index="VN30">VN30</button>
+        </div>
+        <button id="btn-refresh-market" class="btn-trigger-ai" style="padding: 9px 16px; font-size: 13.5px;">🔄 Cập nhật</button>
+      </div>
+    </section>
+
+    <div class="mkt-top-grid" id="mkt-index-cards">
+      <div class="rank-card mkt-loading-box">⏳ Đang tải dữ liệu VN-Index, VN30 và trung bình toàn thị trường...</div>
+    </div>
+
+    <section class="rank-card mkt-avg-card" id="mkt-avg-card" style="display: none;"></section>
+
+    <section class="rank-card mkt-chart-card">
+      <div class="mkt-chart-head">
+        <div class="mkt-chart-title" id="mkt-chart-title">📈 Biểu đồ VN-Index (6 tháng, kèm MA20 &amp; MA50)</div>
+        <div class="mkt-chart-meta" id="mkt-chart-meta"></div>
+      </div>
+      <div id="plotly-market-chart" style="width: 100%; height: 430px;"></div>
+    </section>
+  </div>
+
   <div class="alert-panel" id="alert-panel" style="display: none;">
     <div class="alert-head">
       <b>🔔 Cảnh báo giá</b>
@@ -487,6 +519,6 @@
 
   <div class="toast" id="app-toast"></div>
 
-  <script src="static/app.js?v=09ffc5ae"></script>
+  <script src="static/app.js?v=714a1cf1"></script>
 </body>
 </html>

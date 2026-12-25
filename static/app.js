@@ -192,6 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initEventListeners();
   syncAppVersion();
   initAccountDialog();
+  initMarketView();
   initPortfolioView();
   initRankingView();
   initNewsView();
@@ -208,10 +209,17 @@ function initEventListeners() {
   const searchBtn = document.getElementById("btn-search-ticker");
   
   const performSearch = () => {
-    const val = searchInput.value.trim().toUpperCase();
-    if (val) {
-      selectTicker(val);
+    const val = searchInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!val) return;
+    if (val === "VNINDEX" || val === "VNI") {
+      openMarketIndex("VNINDEX");
+      return;
     }
+    if (val === "VN30" || val === "VN30F1M") {
+      openMarketIndex("VN30");
+      return;
+    }
+    selectTicker(val);
   };
 
   searchBtn.addEventListener("click", performSearch);
@@ -1824,6 +1832,12 @@ function showView(viewId) {
   document.querySelectorAll(".view-panel").forEach(p => {
     p.style.display = p.id === viewId ? "" : "none";
   });
+  if (viewId === "view-market") {
+    loadMarketOverview(false);
+    if (typeof Plotly !== "undefined") {
+      setTimeout(() => { try { Plotly.Plots.resize("plotly-market-chart"); } catch (_) {} }, 60);
+    }
+  }
   if (viewId === "view-portfolio") loadPortfolioPlan();
   if (viewId === "view-ranking") loadFocus();
   if (viewId === "view-ranking" && !rankingViewLoaded) {
@@ -2802,9 +2816,9 @@ function renderNews(data) {
         };
       case "fc-up1":
         return {
-          title: "Tăng 1p (Xác suất tăng phiên tới)",
-          body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới cao hơn hôm nay (và <b>${(100 - Number(dr.p_up_1d)).toFixed(1)}%</b> cơ hội đi ngang hoặc giảm).</p>
-            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Trên 50% là nghiêng tăng; gần 50% là giằng co 50/50; dưới 50% là nghiêng giảm.</div>`
+          title: "Tăng 1p (Xác suất đóng cửa xanh phiên tới)",
+          body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới <b>tăng xanh (&gt;0%)</b> so với hôm nay (chưa tính khoảng <b>~13–14%</b> phiên đóng cửa tham chiếu đi ngang).</p>
+            <div class="help-tip"><b>Mẹo đọc nhanh:</b> Đừng chỉ nhìn mốc cố định 50% — hãy so với <b>mặt bằng chung ở tab 🌐 Thị Trường</b>. Khi thị trường đang yếu (trung bình chỉ ~37% mã đóng xanh), mức 48–50% đã cao hơn hẳn trung bình thị trường (~55% xanh hoặc tham chiếu).</div>`
         };
       case "fc-up5":
         return {
@@ -3017,3 +3031,254 @@ function renderNews(data) {
   window.addEventListener("resize", () => { if (activeEl && pop && !pop.hidden) positionPopover(activeEl); });
   window.addEventListener("scroll", () => { if (activeEl && pop && !pop.hidden) positionPopover(activeEl); }, true);
 })();
+
+// ================= Market Overview (VN-Index / VN30 / Avg Market) =================
+let marketOverviewData = null;
+let selectedMarketIndex = "VNINDEX";
+
+function initMarketView() {
+  document.querySelectorAll(".mkt-sw-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = btn.getAttribute("data-index");
+      if (idx) {
+        selectedMarketIndex = idx;
+        document.querySelectorAll(".mkt-sw-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-index") === idx));
+        renderMarketChart(idx);
+      }
+    });
+  });
+  const btnRef = document.getElementById("btn-refresh-market");
+  if (btnRef) {
+    btnRef.addEventListener("click", () => loadMarketOverview(true));
+  }
+}
+
+function openMarketIndex(sym) {
+  selectedMarketIndex = sym === "VN30" ? "VN30" : "VNINDEX";
+  document.querySelectorAll(".mkt-sw-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-index") === selectedMarketIndex));
+  showView("view-market");
+  if (marketOverviewData) renderMarketChart(selectedMarketIndex);
+}
+
+async function loadMarketOverview(forceRefresh = false) {
+  const btn = document.getElementById("btn-refresh-market");
+  if (btn && forceRefresh) { btn.disabled = true; btn.textContent = "⏳ Đang tải..."; }
+  try {
+    const res = await fetch(`/api/market/overview?refresh=${forceRefresh ? "true" : "false"}`);
+    if (res.status === 401) {
+      if (window.IS_STATIC_HOST && window.clearAuthToken) window.clearAuthToken();
+      window.location.href = window.getLoginUrl ? window.getLoginUrl() : "/login";
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    marketOverviewData = await res.json();
+    renderMarketOverview(marketOverviewData);
+  } catch (err) {
+    console.error("Market overview load error:", err);
+    const box = document.getElementById("mkt-index-cards");
+    if (box) box.innerHTML = `<div class="rank-card mkt-loading-box">⚠️ Không tải được dữ liệu thị trường (${escapeHtml(String(err.message || err))}). Bấm Cập nhật để thử lại.</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🔄 Cập nhật"; }
+  }
+}
+
+function _fmtSignedPct(v) {
+  if (v == null || !isFinite(Number(v))) return "--";
+  const n = Number(v);
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+}
+
+function _toneCls(v) {
+  if (v == null || !isFinite(Number(v))) return "color-ref";
+  const n = Number(v);
+  return n > 0 ? "color-up" : (n < 0 ? "color-down" : "color-ref");
+}
+
+function renderMarketOverview(data) {
+  if (!data) return;
+  const sub = document.getElementById("mkt-subtitle");
+  const ma = data.market_avg || {};
+  if (sub) {
+    sub.textContent = `Cập nhật: ${data.updated_at || "--"} • Phiên dữ liệu: ${ma.asof || "--"} • Thống kê trên ${ma.n_stocks || 0} mã thanh khoản`;
+  }
+
+  const cards = document.getElementById("mkt-index-cards");
+  const idxMap = data.indices || {};
+  const deriv = data.derivatives || {};
+  const f1m = deriv.vn30f1m || null;
+  let html = "";
+
+  ["VNINDEX", "VN30"].forEach(sym => {
+    const d = idxMap[sym];
+    if (!d) return;
+    const activeCls = selectedMarketIndex === sym ? " mkt-card-active" : "";
+    const chgCls = _toneCls(d.change_pct);
+    const signPts = d.change_pts > 0 ? `+${d.change_pts.toFixed(2)}` : d.change_pts.toFixed(2);
+    const badgeCls = d.trend_tone === "up" ? "mkt-badge-up" : (d.trend_tone === "down" ? "mkt-badge-down" : "mkt-badge-neu");
+    html += `
+      <div class="rank-card mkt-idx-card${activeCls}" data-pick-idx="${sym}" title="Bấm để xem biểu đồ ${sym}">
+        <div class="mkt-idx-head">
+          <div>
+            <div class="mkt-idx-sym">${escapeHtml(sym === "VNINDEX" ? "VN-Index" : "VN30")}</div>
+            <div class="mkt-idx-name">${escapeHtml(d.name_vi || "")}</div>
+          </div>
+          <span class="mkt-badge ${badgeCls}">${escapeHtml(d.trend_vi || "")}</span>
+        </div>
+        <div class="mkt-idx-price-row">
+          <span class="mkt-idx-val ${chgCls}">${Number(d.close).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <span class="mkt-idx-chg ${chgCls}">${signPts} (${_fmtSignedPct(d.change_pct)})</span>
+        </div>
+        <div class="mkt-stat-grid">
+          <div class="mkt-stat"><span>5 phiên</span><b class="${_toneCls(d.ret_5d_pct)}">${_fmtSignedPct(d.ret_5d_pct)}</b></div>
+          <div class="mkt-stat"><span>20 phiên</span><b class="${_toneCls(d.ret_20d_pct)}">${_fmtSignedPct(d.ret_20d_pct)}</b></div>
+          <div class="mkt-stat"><span>So với MA20</span><b class="${_toneCls(d.dist_ma20_pct)}">${_fmtSignedPct(d.dist_ma20_pct)}</b></div>
+          <div class="mkt-stat"><span>So với MA50</span><b class="${_toneCls(d.dist_ma50_pct)}">${_fmtSignedPct(d.dist_ma50_pct)}</b></div>
+          <div class="mkt-stat"><span>RSI (14)</span><b>${d.rsi14 != null ? d.rsi14 : "--"}</b></div>
+          <div class="mkt-stat"><span>Vị trí 60p</span><b>${d.pos_60d_pct != null ? `${d.pos_60d_pct}%` : "--"}</b></div>
+        </div>
+      </div>`;
+  });
+
+  const fPxRaw = f1m ? (f1m.matched_price || f1m.price) : null;
+  const fPx = fPxRaw ? Number(fPxRaw).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "--";
+  const fBasis = f1m && f1m.basis_pts != null ? `${f1m.basis_pts > 0 ? "+" : ""}${Number(f1m.basis_pts).toFixed(1)}đ (${_fmtSignedPct(f1m.basis_pct)})` : "--";
+  const lockCls = deriv.profit_lock_armed ? "mkt-badge-down" : "mkt-badge-up";
+  const lockTxt = deriv.profit_lock_armed ? "🛡️ Khóa lãi V21: ĐANG BẬT" : "✅ Khóa lãi V21: Để lãi chạy";
+  const cal = deriv.calendar || {};
+  const expTxt = cal.days_to_expiry != null ? `Còn ${cal.days_to_expiry} ngày tới đáo hạn (${cal.next_expiry_date || "--"})` : "";
+  html += `
+    <div class="rank-card mkt-idx-card">
+      <div class="mkt-idx-head">
+        <div>
+          <div class="mkt-idx-sym">VN30F1M</div>
+          <div class="mkt-idx-name">Hợp đồng tương lai &amp; Khóa lãi V21</div>
+        </div>
+        <span class="mkt-badge ${lockCls}">${lockTxt}</span>
+      </div>
+      <div class="mkt-idx-price-row">
+        <span class="mkt-idx-val">${fPx}</span>
+        <span class="mkt-idx-chg ${_toneCls(f1m ? f1m.basis_pts : null)}">Chênh lệch: ${fBasis}</span>
+      </div>
+      <div class="mkt-stat-grid">
+        <div class="mkt-stat"><span>Lệch chuẩn 20p</span><b class="${deriv.profit_lock_armed ? "color-down" : "color-up"}">${deriv.basis_z20 != null ? `${deriv.basis_z20 > 0 ? "+" : ""}${deriv.basis_z20}` : "--"}</b></div>
+        <div class="mkt-stat"><span>Basis TB 5p</span><b>${deriv.basis_ma5_pct != null ? _fmtSignedPct(deriv.basis_ma5_pct) : "--"}</b></div>
+        <div class="mkt-stat"><span>USD/VND 20p</span><b class="${ma.usdvnd_ret20_pct > 0.5 ? "color-down" : ""}">${_fmtSignedPct(ma.usdvnd_ret20_pct)}</b></div>
+        <div class="mkt-stat"><span>Căng thẳng sập</span><b class="${ma.crash_stress >= 0.8 ? "color-down" : "color-up"}">${ma.crash_stress != null ? `${Math.round(ma.crash_stress * 100)}%` : "--"}</b></div>
+      </div>
+      <div class="mkt-note-sm">${escapeHtml(deriv.profit_lock_note_vi || "")}${expTxt ? ` • ${escapeHtml(expTxt)}` : ""}</div>
+    </div>`;
+
+  if (cards) {
+    cards.innerHTML = html;
+    cards.querySelectorAll("[data-pick-idx]").forEach(el => {
+      el.addEventListener("click", () => {
+        const idx = el.getAttribute("data-pick-idx");
+        selectedMarketIndex = idx;
+        document.querySelectorAll(".mkt-sw-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-index") === idx));
+        cards.querySelectorAll("[data-pick-idx]").forEach(c => c.classList.toggle("mkt-card-active", c.getAttribute("data-pick-idx") === idx));
+        renderMarketChart(idx);
+      });
+    });
+  }
+
+  const avgBox = document.getElementById("mkt-avg-card");
+  if (avgBox) {
+    const regCls = ma.regime_tone === "up" ? "mkt-badge-up" : (ma.regime_tone === "down" ? "mkt-badge-down" : "mkt-badge-neu");
+    const slotTxt = ma.recommended_slot_pct === 12
+      ? "12% vốn/mã (phòng thủ cao)"
+      : "20% vốn/mã (tối đa 5 mã)";
+    avgBox.style.display = "block";
+    avgBox.innerHTML = `
+      <div class="mkt-avg-head">
+        <div class="mkt-avg-title">📊 Mặt Bằng Trung Bình Toàn Thị Trường (${ma.n_stocks || 0} mã thanh khoản)</div>
+        <span class="mkt-badge ${regCls}">${escapeHtml(ma.regime_label_vi || "")}</span>
+      </div>
+      <div class="mkt-breadth-bar" title="Tỷ lệ mã tăng / tham chiếu / giảm phiên gần nhất">
+        <div class="mkt-b-up" style="width:${ma.pct_up || 0}%"></div>
+        <div class="mkt-b-flat" style="width:${ma.pct_flat || 0}%"></div>
+        <div class="mkt-b-dn" style="width:${ma.pct_down || 0}%"></div>
+      </div>
+      <div class="mkt-breadth-legend">
+        <span class="color-up">▲ Tăng: <b>${ma.cnt_up || 0}</b> (${ma.pct_up || 0}%${ma.cnt_ceil ? ` • Trần: ${ma.cnt_ceil}` : ""})</span>
+        <span class="color-ref">■ Tham chiếu: <b>${ma.cnt_flat || 0}</b> (${ma.pct_flat || 0}%)</span>
+        <span class="color-down">▼ Giảm: <b>${ma.cnt_down || 0}</b> (${ma.pct_down || 0}%${ma.cnt_floor ? ` • Sàn: ${ma.cnt_floor}` : ""})</span>
+      </div>
+      <div class="mkt-avg-kpis">
+        <div class="mkt-avg-kpi">
+          <div class="mkt-k-lbl">Trên MA20 / MA50</div>
+          <div class="mkt-k-val">${ma.breadth_ma20_pct != null ? `${ma.breadth_ma20_pct}%` : "--"} / ${ma.breadth_ma50_pct != null ? `${ma.breadth_ma50_pct}%` : "--"}</div>
+        </div>
+        <div class="mkt-avg-kpi">
+          <div class="mkt-k-lbl">TB Toàn Sàn (1p / 5p / 20p)</div>
+          <div class="mkt-k-val">
+            <span class="${_toneCls(ma.avg_ret1_pct)}">${_fmtSignedPct(ma.avg_ret1_pct)}</span> /
+            <span class="${_toneCls(ma.avg_ret5_pct)}">${_fmtSignedPct(ma.avg_ret5_pct)}</span> /
+            <span class="${_toneCls(ma.avg_ret20_pct)}">${_fmtSignedPct(ma.avg_ret20_pct)}</span>
+          </div>
+        </div>
+        <div class="mkt-avg-kpi">
+          <div class="mkt-k-lbl">TB Tăng 1p / 5p (các mã đã quét${ma.n_scored ? `: ${ma.n_scored}` : ""})</div>
+          <div class="mkt-k-val">${ma.avg_p_up_1d != null ? `${ma.avg_p_up_1d}%` : "--"} / ${ma.avg_p_up_5d != null ? `${ma.avg_p_up_5d}%` : "--"}</div>
+        </div>
+        <div class="mkt-avg-kpi">
+          <div class="mkt-k-lbl">Biến động TB (ATR) • Tỷ trọng chuẩn</div>
+          <div class="mkt-k-val">${ma.avg_atr_pct != null ? `${ma.avg_atr_pct}%/p` : "--"} • ${slotTxt}</div>
+        </div>
+      </div>
+      ${ma.market_note_vi ? `<div class="mkt-ai-note">🌍 ${escapeHtml(ma.market_note_vi)}</div>` : ""}
+    `;
+  }
+
+  renderMarketChart(selectedMarketIndex);
+}
+
+function renderMarketChart(sym) {
+  if (!marketOverviewData || !marketOverviewData.indices) return;
+  const d = marketOverviewData.indices[sym] || marketOverviewData.indices.VNINDEX || marketOverviewData.indices.VN30;
+  if (!d || !d.candles || !d.candles.length) return;
+  const titleEl = document.getElementById("mkt-chart-title");
+  const metaEl = document.getElementById("mkt-chart-meta");
+  if (titleEl) titleEl.textContent = `📈 Biểu đồ ${d.symbol === "VNINDEX" ? "VN-Index" : "VN30"} (6 tháng gần nhất • kèm MA20 & MA50)`;
+  if (metaEl) metaEl.textContent = `MA20: ${d.ma20 != null ? d.ma20.toLocaleString("vi-VN") : "--"} • MA50: ${d.ma50 != null ? d.ma50.toLocaleString("vi-VN") : "--"} • Đỉnh/Đáy 60p: ${d.high_60d} / ${d.low_60d}`;
+
+  const cs = d.candles;
+  const dates = cs.map(x => x.time);
+  const volColors = cs.map(x => x.close >= x.open ? "rgba(34,197,94,0.45)" : "rgba(239,68,68,0.45)");
+  const traces = [
+    {
+      x: dates, open: cs.map(x => x.open), high: cs.map(x => x.high),
+      low: cs.map(x => x.low), close: cs.map(x => x.close),
+      type: "candlestick", name: d.symbol,
+      increasing: { line: { color: "#22c55e" } },
+      decreasing: { line: { color: "#ef4444" } },
+      xaxis: "x", yaxis: "y"
+    },
+    {
+      x: dates, y: cs.map(x => x.ma20), type: "scatter", mode: "lines",
+      name: "MA20", line: { color: "#38bdf8", width: 1.7 }, xaxis: "x", yaxis: "y"
+    },
+    {
+      x: dates, y: cs.map(x => x.ma50), type: "scatter", mode: "lines",
+      name: "MA50", line: { color: "#f59e0b", width: 1.7 }, xaxis: "x", yaxis: "y"
+    },
+    {
+      x: dates, y: cs.map(x => x.volume), type: "bar", name: "Khối lượng",
+      marker: { color: volColors }, xaxis: "x", yaxis: "y2", showlegend: false
+    }
+  ];
+  const layout = {
+    dragmode: "zoom",
+    margin: { l: 52, r: 28, t: 28, b: 30 },
+    showlegend: true,
+    legend: { orientation: "h", y: 1.07, x: 1, xanchor: "right", font: { color: "#cbd5e1" } },
+    paper_bgcolor: "#182030",
+    plot_bgcolor: "#121824",
+    grid: { rows: 2, columns: 1, pattern: "independent", roworder: "top to bottom" },
+    xaxis: { rangeslider: { visible: false }, type: "category", color: "#94a3b8", gridcolor: "#1e293b", nticks: 10 },
+    yaxis: { domain: [0.25, 1], color: "#94a3b8", gridcolor: "#1e293b", title: "Điểm" },
+    yaxis2: { domain: [0, 0.20], color: "#94a3b8", gridcolor: "#1e293b", title: "KL" }
+  };
+  if (typeof Plotly !== "undefined") {
+    Plotly.react("plotly-market-chart", traces, layout, { responsive: true, displayModeBar: false });
+  }
+}
