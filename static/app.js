@@ -821,7 +821,7 @@ function renderStockDetail(data) {
             if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
             if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
             const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
-            tiles.push(`<div class="pro-tile pro-tile-clickable ${fTone}" data-help="pro-fund" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+            tiles.push(`<div class="pro-tile pro-tile-clickable ${fTone}" data-help="pro-fund" data-expand-box="1" tabindex="0">
               <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)}) <span class="help-dot" aria-hidden="true">?</span></div>
               ${fMetrics.length ? `<div class="pro-tile-metrics">${fMetrics.join(" • ")}</div>` : ""}
               <div class="pro-tile-desc">${escapeHtml(f.summary_vi || "")}</div>
@@ -830,7 +830,7 @@ function renderStockDetail(data) {
           const cyq = pd.cyq;
           if (cyq) {
             const cTone = cyq.tone === "clear_sky" ? "pro-tone-up" : ((cyq.tone === "heavy_overhead" || cyq.tone === "overhead_wall") ? "pro-tone-down" : "pro-tone-neutral");
-            tiles.push(`<div class="pro-tile pro-tile-clickable ${cTone}" data-help="pro-cyq" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+            tiles.push(`<div class="pro-tile pro-tile-clickable ${cTone}" data-help="pro-cyq" data-expand-box="1" tabindex="0">
               <div class="pro-tile-head">📦 Vùng Kẹp Hàng: <b>${escapeHtml(cyq.label_vi)}</b> <span class="help-dot" aria-hidden="true">?</span></div>
               <div class="pro-tile-metrics">Giá vốn chung: <b>${Number(cyq.avg_cost || 0).toLocaleString("vi-VN")}đ</b> • Đang lãi: <b>${cyq.profit_ratio_pct}%</b> • Hàng kẹp phía trên: <b>${cyq.overhead_15_pct}%</b></div>
               <div class="pro-tile-desc">${escapeHtml(cyq.summary_vi || "")}</div>
@@ -847,7 +847,7 @@ function renderStockDetail(data) {
           else if (fc.trailing_lock_rule && fc.trailing_lock_rule.summary_vi) extraLines.push(`🛡️ <b>Nguyên tắc khóa lãi:</b> ${escapeHtml(fc.trailing_lock_rule.summary_vi)}`);
           if (fu && fu.matched_price) extraLines.push(`📊 Phái sinh VN30: <b>${fu.matched_price}</b> (${fu.change_pts >= 0 ? "+" : ""}${fu.change_pts} điểm • Hợp đồng mở: ${Number(fu.open_interest || 0).toLocaleString("vi-VN")})`);
           if (extraLines.length) {
-            tiles.push(`<div class="pro-tile pro-tile-clickable pro-tone-neutral" data-help="pro-trail" data-expand-box="1" tabindex="0" title="Rê chuột để xem giải thích • Bấm để phóng to đọc dễ hơn">
+            tiles.push(`<div class="pro-tile pro-tile-clickable pro-tone-neutral" data-help="pro-trail" data-expand-box="1" tabindex="0">
               <div class="pro-tile-head">🎯 Đầu Ngành, Quản Trị Vốn &amp; Khóa Lãi <span class="help-dot" aria-hidden="true">?</span></div>
               ${extraLines.map(x => `<div class="pro-tile-desc">${x}</div>`).join("")}
             </div>`);
@@ -2915,25 +2915,35 @@ function renderNews(data) {
       }
       case "pro-fund":
         return {
-          title: "🏛️ Sức Khỏe Tài Chính (Báo Cáo Tài Chính)",
-          body: `<p>Chấm điểm từ <b>0 đến 100</b> dựa trên báo cáo tài chính công bố của doanh nghiệp: lợi nhuận, tăng trưởng quý gần nhất, hiệu quả sinh lời trên vốn và gánh nặng nợ (riêng nhóm ngân hàng/tài chính không bị trừ điểm do đặc thù tiền gửi).</p>
-            <div class="help-tip"><b>Mục đích:</b> Giúp bạn phân biệt doanh nghiệp làm ăn tốt bị bán oan với doanh nghiệp thua lỗ kéo dài (bẫy giá rẻ — rất khó hồi khi kẹt vốn).</div>`
+          title: "🏛️ Sức Khỏe Tài Chính (Giải thích từng chỉ số)",
+          body: `<p>Chấm điểm từ <b>0 đến 100</b> dựa trên báo cáo tài chính công bố gần nhất (dưới 40 là yếu / dễ dính bẫy giá rẻ; 40–69 là trung bình; từ 70 trở lên là tài chính khỏe).</p>
+            <ul>
+              <li><b>Sinh lời vốn (ROE):</b> Doanh nghiệp kiếm được bao nhiêu đồng lãi trên 100đ vốn chủ sở hữu. Trên <b>15%</b> là hiệu quả tốt; dưới 5% là yếu.</li>
+              <li><b>LN quý (Tăng trưởng lợi nhuận quý):</b> Lợi nhuận quý gần nhất tăng hay giảm bao nhiêu % so với cùng kỳ năm ngoái. Số dương lớn là làm ăn đang lên; âm sâu (như -50% đến -100%) là lợi nhuận quý vừa rồi sụt mạnh, cần thận trọng.</li>
+              <li><b>P/E (Giá / Lợi nhuận):</b> Mất khoảng bao nhiêu năm lợi nhuận hiện tại để hoàn vốn. Quanh <b>8–18</b> là hợp lý; quá cao (&gt;30–100) thường do lợi nhuận gần đây tụt mạnh nên giá đang đắt so với lợi nhuận; số âm là đang lỗ.</li>
+              <li><b>P/B (Giá / Giá trị sổ sách):</b> Giá cổ phiếu so với tài sản ròng trên sổ sách. Dưới <b>1.0</b> là rẻ hơn sổ sách; <b>1.0–2.5</b> là hợp lý; trên 4 là đắt.</li>
+            </ul>
+            <div class="help-tip"><b>Lưu ý:</b> Nhóm ngân hàng, bảo hiểm và chứng khoán không bị trừ điểm nợ vì đặc thù ngành. Dùng ô này để tránh doanh nghiệp thua lỗ kéo dài (rất khó hồi nếu kẹt vốn).</div>`
         };
       case "pro-cyq":
         return {
           title: "📦 Vùng Kẹp Hàng & Giá Vốn Thị Trường",
-          body: `<p>Ước tính mức giá mà phần lớn nhà đầu tư đã mua vào theo khối lượng giao dịch thực tế thời gian qua.</p>
+          body: `<p>Ước tính vùng giá mà đa số nhà đầu tư trên thị trường đã mua vào dựa theo khối lượng khớp lệnh thực tế các tháng gần đây.</p>
             <ul>
-              <li><b>Giá vốn chung:</b> Mức giá hòa vốn bình quân của người đang cầm cổ phiếu này.</li>
-              <li><b>Hàng kẹp phía trên (+0% đến +15%):</b> Nếu tỷ lệ này cao (trên 35%), mỗi khi giá nảy lên sẽ có nhiều người canh bán hòa vốn khiến đà tăng dễ chững lại.</li>
-              <li><b>Đang lãi cao + ít hàng kẹp:</b> Đường tăng giá thông thoáng hơn vì ít áp lực xả hòa vốn.</li>
+              <li><b>Giá vốn chung:</b> Mức giá mua bình quân của tất cả người đang cầm cổ phiếu này. Nếu giá hiện tại thấp hơn nhiều so với giá vốn chung, phần lớn thị trường đang bị lỗ.</li>
+              <li><b>Đang lãi (%):</b> Tỷ lệ lượng cổ phiếu đang có lời ở mức giá hôm nay. Gần <b>0%–15%</b> nghĩa là đa số đang lỗ sâu (nhịp hồi đầu tiên dễ bị bán ra); trên <b>75%</b> là đa số đang có lãi, ít áp lực bán tháo.</li>
+              <li><b>Hàng kẹp phía trên (% — vùng +0% đến +15%):</b> Lượng hàng từng mua ngay sát phía trên giá hiện tại. Trên <b>35%</b> là vùng cản dày (giá hồi lên dễ gặp lực bán hòa vốn); dưới <b>15%</b> là đường lên thông thoáng hơn.</li>
             </ul>`
         };
       case "pro-trail":
         return {
-          title: "🛡️ Khóa Lãi Cuối Phiên (V21) & Quản Trị Vốn",
-          body: `<p><b>Khóa lãi tự động theo điều kiện thị trường (V21):</b> Khi thị trường ổn định, hệ thống giữ nguyên mục tiêu bán LO để không cắt non lãi. Chỉ khi phái sinh <b>VN30F1M chiết khấu phòng thủ</b> (lệch chuẩn 20p ≤ -0.50) hoặc <b>sổ lệnh 3 mức chuyển xả mạnh</b>, và khoản lãi sau T+2.5 đã vượt <b>+8%</b>, hệ thống mới tự bật mốc khóa lãi cuối phiên (tối thiểu +2% hoặc đỉnh trừ 2.0 ATR).</p>
-            <p><b>Quản trị vốn:</b> Bình thường tối đa <b>20% vốn/mã</b> (5 mã). Khi rủi ro sập thị trường ≥80%, tự hạ xuống <b>12% vốn/mã</b>; mỗi ngành không quá 2 mã / 30% tổng vốn.</p>`
+          title: "🎯 Đầu Ngành, Quản Trị Vốn & Khóa Lãi (V21)",
+          body: `<ul>
+              <li><b>Đầu ngành (Leader):</b> Diễn biến 1–5 phiên của nhóm cổ phiếu dẫn dắt cùng ngành và tỷ lệ mã tăng trong ngành. Nếu cả ngành đang giảm mạnh, mã theo sau rất khó đi ngược dòng.</li>
+              <li><b>Quản trị vốn (Tỷ trọng %/mã &amp; trần ngành):</b> Bình thường tối đa <b>20% vốn/mã</b> (chia 2 lệnh LO 10%+10%, tối đa 5 mã). Khi rủi ro sập thị trường ≥80%, tự hạ xuống <b>12% vốn/mã</b>; giữ tối đa 2 mã / 30% vốn trong cùng 1 ngành để tránh lỗ đồng loạt.</li>
+              <li><b>Khóa lãi cuối phiên (V21):</b> Khi thị trường ổn định, hệ thống giữ nguyên mục tiêu bán LO để không cắt non lãi. Chỉ khi phái sinh <b>VN30F1M chiết khấu phòng thủ</b> (lệch chuẩn 20p ≤ -0.50) hoặc <b>sổ lệnh 3 mức chuyển xả mạnh</b> và lãi sau T+2.5 đã vượt <b>+8%</b>, hệ thống mới tự bật mốc khóa lãi cuối phiên (tối thiểu +2% hoặc đỉnh trừ 2.0 ATR).</li>
+              <li><b>Phái sinh VN30 &amp; Hợp đồng mở:</b> Giá hợp đồng tương lai VN30 tháng gần nhất và tổng vị thế đang mở — phản ánh dòng tiền tổ chức đang kỳ vọng tăng hay phòng thủ giảm.</li>
+            </ul>`
         };
       case "mkt-vnindex": {
         const d = (marketOverviewData && marketOverviewData.indices && marketOverviewData.indices.VNINDEX) || {};
@@ -3061,7 +3071,7 @@ function renderNews(data) {
   function openReaderModal(targetEl) {
     hide();
     const key = targetEl.getAttribute("data-help");
-    const info = helpContent(key);
+    const info = buildHelpContent(key);
     if (!readerModal) {
       readerModal = document.createElement("div");
       readerModal.className = "pro-reader-backdrop";
@@ -3135,12 +3145,11 @@ function renderNews(data) {
     const target = e.target.matches && e.target.matches("[data-help]") ? e.target : null;
     if (!target) return;
     if (hoverTimer) clearTimeout(hoverTimer);
-    const delay = (target.getAttribute("data-expand-box") === "1" || target.classList.contains("mkt-idx-card") || target.classList.contains("mkt-avg-kpi")) ? 550 : HOVER_DELAY_MS;
     hoverTimer = setTimeout(() => {
       hoverTimer = null;
       if (readerModal && !readerModal.hidden) return;
       showFor(target, "hover");
-    }, delay);
+    }, HOVER_DELAY_MS);
   }, true);
 
   document.addEventListener("pointerleave", e => {
@@ -3239,7 +3248,7 @@ function renderMarketOverview(data) {
     const badgeCls = d.trend_tone === "up" ? "mkt-badge-up" : (d.trend_tone === "down" ? "mkt-badge-down" : "mkt-badge-neu");
     const helpKey = sym === "VNINDEX" ? "mkt-vnindex" : "mkt-vn30";
     html += `
-      <div class="rank-card mkt-idx-card${activeCls}" data-pick-idx="${sym}" data-help="${helpKey}" tabindex="0" title="Bấm để xem biểu đồ ${sym} và giải thích">
+      <div class="rank-card mkt-idx-card${activeCls}" data-pick-idx="${sym}" data-help="${helpKey}" tabindex="0">
         <div class="mkt-idx-head">
           <div>
             <div class="mkt-idx-sym">${escapeHtml(sym === "VNINDEX" ? "VN-Index" : "VN30")} <span class="help-dot" aria-hidden="true">?</span></div>
@@ -3271,7 +3280,7 @@ function renderMarketOverview(data) {
   const expTxt = cal.days_to_expiry != null ? `Còn ${cal.days_to_expiry} ngày tới đáo hạn (${cal.next_expiry_date || "--"})` : "";
   const f1mActiveCls = selectedMarketIndex === "VN30F1M" ? " mkt-card-active" : "";
   html += `
-    <div class="rank-card mkt-idx-card${f1mActiveCls}" data-pick-idx="VN30F1M" data-help="mkt-vn30f1m" tabindex="0" title="Bấm để xem biểu đồ VN30F1M và giải thích">
+    <div class="rank-card mkt-idx-card${f1mActiveCls}" data-pick-idx="VN30F1M" data-help="mkt-vn30f1m" tabindex="0">
       <div class="mkt-idx-head">
         <div>
           <div class="mkt-idx-sym">VN30F1M <span class="help-dot" aria-hidden="true">?</span></div>
