@@ -794,8 +794,67 @@ function renderStockDetail(data) {
         }
 
         const noteHtml = fc.market_note_vi ? `<div class="fc-note">🌍 ${escapeHtml(fc.market_note_vi)}</div>` : "";
-        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${obHtml}${recHtml}${noteHtml}`;
-        fcEl.style.display = (pills.length || dirHtml || recHtml || noteHtml) ? "block" : "none";
+        const pd = (analysis && analysis.pro_desk) || null;
+        let proHtml = "";
+        if (pd) {
+          const alertsHtml = (pd.top_alerts || []).map(a =>
+            `<div class="pro-alert-pill pro-alert-${escapeHtml(a.tone || "info")}">${escapeHtml(a.text || "")}</div>`
+          ).join("");
+          const tiles = [];
+          const f = pd.fundamentals;
+          if (f) {
+            const fMetrics = [];
+            if (f.roe_pct != null) fMetrics.push(`Sinh lời vốn: <b>${f.roe_pct}%</b>`);
+            if (f.q_np_growth_pct != null) fMetrics.push(`LN quý: <b>${f.q_np_growth_pct >= 0 ? "+" : ""}${f.q_np_growth_pct}%</b>`);
+            if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
+            if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
+            const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
+            tiles.push(`<div class="pro-tile ${fTone}">
+              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)}) <span class="help-dot" data-help="pro-fund" tabindex="0">?</span></div>
+              ${fMetrics.length ? `<div class="pro-tile-metrics">${fMetrics.join(" • ")}</div>` : ""}
+              <div class="pro-tile-desc">${escapeHtml(f.summary_vi || "")}</div>
+            </div>`);
+          }
+          const cyq = pd.cyq;
+          if (cyq) {
+            const cTone = cyq.tone === "clear_sky" ? "pro-tone-up" : ((cyq.tone === "heavy_overhead" || cyq.tone === "overhead_wall") ? "pro-tone-down" : "pro-tone-neutral");
+            tiles.push(`<div class="pro-tile ${cTone}">
+              <div class="pro-tile-head">📦 Vùng Kẹp Hàng: <b>${escapeHtml(cyq.label_vi)}</b> <span class="help-dot" data-help="pro-cyq" tabindex="0">?</span></div>
+              <div class="pro-tile-metrics">Giá vốn chung: <b>${Number(cyq.avg_cost || 0).toLocaleString("vi-VN")}đ</b> • Đang lãi: <b>${cyq.profit_ratio_pct}%</b> • Hàng kẹp phía trên: <b>${cyq.overhead_15_pct}%</b></div>
+              <div class="pro-tile-desc">${escapeHtml(cyq.summary_vi || "")}</div>
+            </div>`);
+          }
+          const ldr = pd.leader;
+          const sz = pd.sizing;
+          const tl = pd.trailing_lock;
+          const fu = pd.vn30f1m;
+          const extraLines = [];
+          if (ldr && ldr.summary_vi) extraLines.push(`🧭 ${escapeHtml(ldr.summary_vi)}`);
+          if (sz && sz.sizing_note_vi) extraLines.push(`⚖️ ${escapeHtml(sz.sizing_note_vi)}`);
+          if (tl && tl.summary_vi) extraLines.push(`🛡️ <b>Khóa lãi tự động:</b> ${escapeHtml(tl.summary_vi)}`);
+          else if (fc.trailing_lock_rule && fc.trailing_lock_rule.summary_vi) extraLines.push(`🛡️ <b>Nguyên tắc khóa lãi:</b> ${escapeHtml(fc.trailing_lock_rule.summary_vi)}`);
+          if (fu && fu.matched_price) extraLines.push(`📊 Phái sinh VN30: <b>${fu.matched_price}</b> (${fu.change_pts >= 0 ? "+" : ""}${fu.change_pts} điểm • Hợp đồng mở: ${Number(fu.open_interest || 0).toLocaleString("vi-VN")})`);
+          if (extraLines.length) {
+            tiles.push(`<div class="pro-tile pro-tone-neutral">
+              <div class="pro-tile-head">🎯 Đầu Ngành, Quản Trị Vốn &amp; Khóa Lãi <span class="help-dot" data-help="pro-trail" tabindex="0">?</span></div>
+              ${extraLines.map(x => `<div class="pro-tile-desc">${x}</div>`).join("")}
+            </div>`);
+          }
+          let newsBoxHtml = "";
+          if (pd.news && Array.isArray(pd.news.items) && pd.news.items.length) {
+            const nRows = pd.news.items.map(n => {
+              const badge = n.tone === "bearish" ? `<span class="pro-nb pro-nb-down">Tin xấu</span>` : (n.tone === "bullish" ? `<span class="pro-nb pro-nb-up">Tin tốt</span>` : `<span class="pro-nb">Tin liên quan</span>`);
+              const link = n.url ? `<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.title)}</a>` : escapeHtml(n.title);
+              return `<div class="pro-news-row">${badge} <span class="pro-news-date">${escapeHtml(n.date || "")}</span> ${link}</div>`;
+            }).join("");
+            newsBoxHtml = `<div class="pro-news-box"><div class="pro-tile-head">📰 Tin Nóng Trực Tiếp Về ${escapeHtml(pd.symbol || "")}</div>${nRows}</div>`;
+          }
+          if (alertsHtml || tiles.length || newsBoxHtml) {
+            proHtml = `<div class="pro-desk-wrap">${alertsHtml ? `<div class="pro-alerts">${alertsHtml}</div>` : ""}${tiles.length ? `<div class="pro-grid">${tiles.join("")}</div>` : ""}${newsBoxHtml}</div>`;
+          }
+        }
+        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (pills.length || dirHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
       } else {
         fcEl.style.display = "none";
       }
@@ -1425,6 +1484,41 @@ function renderPortfolioPlan(data) {
     }
   }
 
+  // Pro-Desk Sector Concentration, Correlation Clusters & Market Derivatives Card
+  const riskEl = document.getElementById("portfolio-risk-card");
+  const pr = data.portfolio_risk || null;
+  const md = data.market_derivatives || null;
+  if (riskEl) {
+    if (pr && pr.has_holdings) {
+      riskEl.style.display = "block";
+      const secBars = (pr.sectors || []).map(s => {
+        const cls = s.weight_pct >= 45 ? "pf-bar-danger" : (s.overweight ? "pf-bar-warn" : "pf-bar-ok");
+        const w = Math.min(100, Math.max(2, Number(s.weight_pct || 0)));
+        return `<div class="pf-sec-row">
+          <div class="pf-sec-lbl"><b>${escapeHtml(s.sector)}</b> <span class="pf-sec-syms">(${escapeHtml((s.symbols || []).join(", "))})</span></div>
+          <div class="pf-sec-track"><div class="pf-sec-fill ${cls}" style="width:${w}%"></div></div>
+          <div class="pf-sec-pct ${s.overweight ? "color-down" : ""}">${s.weight_pct}%</div>
+        </div>`;
+      }).join("");
+      const corrPills = (pr.high_corr_pairs || []).slice(0, 6).map(p =>
+        `<span class="pf-corr-pill">${escapeHtml(p.a)} – ${escapeHtml(p.b)} (${Math.round(p.corr * 100)}%)</span>`
+      ).join("");
+      const metaParts = [];
+      if (pr.portfolio_beta != null) metaParts.push(`Độ nhạy so với VN-Index: <b>${pr.portfolio_beta} lần</b>`);
+      if (pr.daily_var95_pct != null) metaParts.push(`Biến động rủi ro 1 phiên xấu: <b>±${pr.daily_var95_pct}%</b>`);
+      if (md && md.vn30f1m && md.vn30f1m.matched_price) metaParts.push(`Phái sinh VN30: <b>${md.vn30f1m.matched_price}</b> (${md.vn30f1m.change_pts >= 0 ? "+" : ""}${md.vn30f1m.change_pts} điểm)`);
+      if (md && md.calendar && md.calendar.days_to_expiry != null) metaParts.push(`Đáo hạn phái sinh kế tiếp: <b>còn ${md.calendar.days_to_expiry} ngày</b>`);
+      riskEl.innerHTML = `
+        <div class="pf-risk-head">📊 Phân Bổ Tỷ Trọng Ngành &amp; Liên Kết Rủi Ro Danh Mục</div>
+        ${metaParts.length ? `<div class="pf-risk-meta">${metaParts.join(" • ")}</div>` : ""}
+        <div class="pf-sec-list">${secBars}</div>
+        ${corrPills ? `<div class="pf-corr-wrap"><span class="pf-corr-lbl">Các cặp mã hay tăng giảm cùng nhau:</span> ${corrPills}</div>` : ""}
+      `;
+    } else {
+      riskEl.style.display = "none";
+    }
+  }
+
   const tiersEl = document.getElementById("portfolio-tiers");
   if (!tiersEl) return;
   if (!sum.count) {
@@ -1526,6 +1620,91 @@ function renderPortfolioPlan(data) {
     btn.addEventListener("click", () => {
       const sym = btn.getAttribute("data-pf-edit");
       openHoldingDialog(sym, holdingsMap[sym]);
+    });
+  });
+  loadTradeJournal();
+}
+
+async function loadTradeJournal() {
+  const el = document.getElementById("portfolio-journal-card");
+  if (!el) return;
+  try {
+    const res = await fetch("/api/journal?limit=30");
+    if (!res.ok) return;
+    renderTradeJournal(await res.json());
+  } catch (err) { /* non-blocking */ }
+}
+
+function renderTradeJournal(j) {
+  const el = document.getElementById("portfolio-journal-card");
+  if (!el) return;
+  const coach = (j.coach_vi || []).map(c => `<div class="pf-j-coach">💡 ${escapeHtml(c)}</div>`).join("");
+  const stats = j.closed_trades > 0
+    ? `<div class="pf-j-stats">Đã chốt: <b>${j.closed_trades} lệnh</b> • Tỷ lệ thắng: <b>${j.win_rate_pct}%</b> • TB mỗi lệnh: <b class="${j.avg_pnl_pct >= 0 ? "color-up" : "color-down"}">${j.avg_pnl_pct >= 0 ? "+" : ""}${j.avg_pnl_pct}%</b> • Tổng lãi/lỗ: <b class="${j.total_pnl_vnd >= 0 ? "color-up" : "color-down"}">${Number(j.total_pnl_vnd || 0).toLocaleString("vi-VN")}đ</b>${j.avg_slippage_pct != null ? ` • Lệch khớp TB: <b>${j.avg_slippage_pct >= 0 ? "+" : ""}${j.avg_slippage_pct}%</b>` : ""}</div>`
+    : "";
+  const rows = (j.entries || []).slice(0, 12).map(e => {
+    const sideCls = e.side === "BUY" ? "color-up" : "color-down";
+    const sideVi = e.side === "BUY" ? "MUA" : "BÁN";
+    const pnlTxt = e.realized_pnl_pct != null ? `<span class="${e.realized_pnl_pct >= 0 ? "color-up" : "color-down"}">${e.realized_pnl_pct >= 0 ? "+" : ""}${e.realized_pnl_pct}%</span>` : "—";
+    const slipTxt = e.slippage_pct != null ? `${e.slippage_pct >= 0 ? "+" : ""}${e.slippage_pct}%` : "—";
+    return `<tr>
+      <td>${escapeHtml(e.date || "")}</td>
+      <td><b>${escapeHtml(e.symbol || "")}</b></td>
+      <td class="${sideCls}"><b>${sideVi}</b></td>
+      <td>${Number(e.exec_price || 0).toLocaleString("vi-VN")}đ</td>
+      <td>${Number(e.shares || 0).toLocaleString("vi-VN")}</td>
+      <td>${pnlTxt}</td>
+      <td>${slipTxt}</td>
+      <td><button class="pf-j-del" data-j-del="${escapeHtml(e.id)}" title="Xóa dòng này">✕</button></td>
+    </tr>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="pf-risk-head">📓 Nhật Ký Giao Dịch Thực Tế &amp; Kiểm Soát Độ Lệch Khớp Lệnh</div>
+    ${coach}
+    ${stats}
+    <form class="pf-journal-form" id="pf-journal-form">
+      <input type="text" id="j-sym" placeholder="Mã (vd: SSI)" maxlength="6" required>
+      <select id="j-side"><option value="BUY">MUA</option><option value="SELL">BÁN</option></select>
+      <input type="number" id="j-px" placeholder="Giá khớp (đ)" step="10" min="100" required>
+      <input type="number" id="j-sh" placeholder="Số CP" step="100" min="1" required>
+      <input type="number" id="j-entry" placeholder="Giá vốn (nếu BÁN)" step="10" min="0">
+      <input type="number" id="j-ai" placeholder="Giá gợi ý (tùy chọn)" step="10" min="0">
+      <button type="submit" class="btn-trigger-ai" style="padding:7px 14px;font-size:12.5px;">+ Ghi Lệnh</button>
+    </form>
+    ${rows ? `<div class="news-table-wrap" style="margin-top:10px;"><table class="styled-table">
+      <thead><tr><th>Ngày</th><th>Mã</th><th>Lệnh</th><th>Giá khớp</th><th>SL</th><th>Lãi/Lỗ</th><th>Lệch gợi ý</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` : ""}
+  `;
+
+  const form = document.getElementById("pf-journal-form");
+  if (form) {
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const body = {
+        symbol: document.getElementById("j-sym").value.trim().toUpperCase(),
+        side: document.getElementById("j-side").value,
+        exec_price: Number(document.getElementById("j-px").value),
+        shares: parseInt(document.getElementById("j-sh").value, 10),
+        entry_price: Number(document.getElementById("j-entry").value) || null,
+        ai_suggested_price: Number(document.getElementById("j-ai").value) || null,
+      };
+      const r = await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.summary) renderTradeJournal(d.summary);
+      }
+    });
+  }
+  el.querySelectorAll("[data-j-del]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-j-del");
+      const r = await fetch(`/api/journal/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.summary) renderTradeJournal(d.summary);
+      }
     });
   });
 }
@@ -1801,6 +1980,17 @@ function renderRankingList(data) {
       tSafe === true ? `✓ T+2.5` : (tSafe === false ? `⚠️ Rủi ro T+2.5` : "")
     ].filter(Boolean).map(x => `<span class="rank-level">${x}</span>`).join("");
 
+    const pf = r.pro_flags || null;
+    const flagChips = [];
+    if (pf) {
+      if (pf.admin_badge_vi) flagChips.push(`<span class="pro-nb pro-nb-down">🏛️ ${escapeHtml(pf.admin_badge_vi)}</span>`);
+      if (pf.is_value_trap) flagChips.push(`<span class="pro-nb pro-nb-down">📉 Tài chính yếu (${pf.fund_score}/100)</span>`);
+      else if (pf.fund_score != null) flagChips.push(`<span class="pro-nb ${pf.fund_score >= 70 ? "pro-nb-up" : ""}">🏛️ Tài chính ${pf.fund_score}/100</span>`);
+      if (pf.news_caution) flagChips.push(`<span class="pro-nb pro-nb-down">📰 Có tin xấu</span>`);
+      if (pf.sector && pf.sector_held_count >= 2) flagChips.push(`<span class="pro-nb pro-nb-down">⚖️ Đang giữ ${pf.sector_held_count} mã ${escapeHtml(pf.sector)}</span>`);
+      else if (pf.sector) flagChips.push(`<span class="pro-nb">${escapeHtml(pf.sector)}</span>`);
+    }
+
     const card = document.createElement("div");
     card.className = `rank-item ${alloc > 0 ? "is-buy" : ""}`;
     card.innerHTML = `
@@ -1814,6 +2004,7 @@ function renderRankingList(data) {
         <div class="rank-score-track"><div class="rank-score-fill" style="width:${score}%"></div></div>
       </div>
       <div class="rank-alloc ${alloc > 0 ? "" : "zero"}">${alloc > 0 ? `Tỷ trọng: <span class="pct">${alloc}%</span>${moneyText}` : "Dự phòng (0%)"}</div>
+      ${flagChips.length ? `<div class="rank-levels" style="margin-top:4px;">${flagChips.join("")}</div>` : ""}
       <div class="rank-levels">${levels}</div>
       <div class="rank-reason">${escapeHtml(r.reason_vi || "")}</div>
     `;
@@ -2704,6 +2895,28 @@ function renderNews(data) {
             <div class="help-tip"><b>Cách làm:</b> Đặt sẵn 2 lệnh bán giới hạn ở Mốc 1 và Mốc 2 để tận dụng nhịp hồi ngắn${rx.low_liquidity_warning ? ", nhớ chia nhỏ lệnh vì mã ít thanh khoản" : ""}.</div>`
         };
       }
+      case "pro-fund":
+        return {
+          title: "🏛️ Sức Khỏe Tài Chính (Báo Cáo Tài Chính)",
+          body: `<p>Chấm điểm từ <b>0 đến 100</b> dựa trên báo cáo tài chính công bố của doanh nghiệp: lợi nhuận, tăng trưởng quý gần nhất, hiệu quả sinh lời trên vốn và gánh nặng nợ (riêng nhóm ngân hàng/tài chính không bị trừ điểm do đặc thù tiền gửi).</p>
+            <div class="help-tip"><b>Mục đích:</b> Giúp bạn phân biệt doanh nghiệp làm ăn tốt bị bán oan với doanh nghiệp thua lỗ kéo dài (bẫy giá rẻ — rất khó hồi khi kẹt vốn).</div>`
+        };
+      case "pro-cyq":
+        return {
+          title: "📦 Vùng Kẹp Hàng & Giá Vốn Thị Trường",
+          body: `<p>Ước tính mức giá mà phần lớn nhà đầu tư đã mua vào theo khối lượng giao dịch thực tế thời gian qua.</p>
+            <ul>
+              <li><b>Giá vốn chung:</b> Mức giá hòa vốn bình quân của người đang cầm cổ phiếu này.</li>
+              <li><b>Hàng kẹp phía trên (+0% đến +15%):</b> Nếu tỷ lệ này cao (trên 35%), mỗi khi giá nảy lên sẽ có nhiều người canh bán hòa vốn khiến đà tăng dễ chững lại.</li>
+              <li><b>Đang lãi cao + ít hàng kẹp:</b> Đường tăng giá thông thoáng hơn vì ít áp lực xả hòa vốn.</li>
+            </ul>`
+        };
+      case "pro-trail":
+        return {
+          title: "🛡️ Khóa Lãi Tự Động & Phân Bổ Vốn Theo Biến Động",
+          body: `<p><b>Khóa lãi tự động:</b> Sau khi hàng đã về (T+2.5) và khoản lãi từng đạt từ <b>+6%</b> trở lên, hệ thống tự động đặt một mốc bảo vệ lãi ở cuối phiên (tối thiểu +1% hoặc lùi theo biên độ từ đỉnh gần nhất). Nếu giá đóng cửa giữ trên mốc này thì tiếp tục gồng lãi; thủng mốc này thì chốt giữ thành quả, không để lãi biến thành lỗ.</p>
+            <p><b>Phân bổ vốn theo độ biến động:</b> Mã biến động mạnh sẽ tự giảm tỷ trọng nhỏ hơn (10–14%/mã), mã ổn định giữ 18–24%/mã, và mỗi ngành tối đa 30% tổng vốn để tránh cả tài khoản sụt giảm cùng lúc.</p>`
+        };
       default:
         return null;
     }
