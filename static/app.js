@@ -742,15 +742,26 @@ function renderStockDetail(data) {
           const obLines = [];
           if (ob) {
             const fmtVol = (v) => Number(v || 0).toLocaleString("vi-VN");
-            const bidRow = (ob.bids || []).filter(x => x.price > 0 || x.vol > 0)
-              .map((x, idx) => `<span class="ob-lv ob-bid">M${idx + 1}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join(" ");
-            const askRow = (ob.asks || []).filter(x => x.price > 0 || x.vol > 0)
-              .map((x, idx) => `<span class="ob-lv ob-ask">B${idx + 1}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join(" ");
+            // SSI iBoard order: smallest -> largest price left-to-right (M3 M2 M1 | Khớp | B1 B2 B3)
+            const bidItems = (ob.bids || [])
+              .map((x, idx) => ({ ...x, lv: idx + 1 }))
+              .filter(x => x.price > 0 || x.vol > 0)
+              .sort((a, b) => (a.price !== b.price ? a.price - b.price : b.lv - a.lv));
+            const askItems = (ob.asks || [])
+              .map((x, idx) => ({ ...x, lv: idx + 1 }))
+              .filter(x => x.price > 0 || x.vol > 0)
+              .sort((a, b) => (a.price !== b.price ? a.price - b.price : a.lv - b.lv));
+            const bidRow = bidItems
+              .map(x => `<span class="ob-lv ob-bid">M${x.lv}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join("");
+            const askRow = askItems
+              .map(x => `<span class="ob-lv ob-ask">B${x.lv}: <b>${plain(x.price)}</b> (${fmtVol(x.vol)})</span>`).join("");
+            const curPx = (meta && meta.current_price) || ob.close_price || 0;
+            const midChip = curPx > 0 ? `<span class="ob-lv ob-mid">Khớp: <b>${plain(curPx)}</b></span>` : `<span class="ob-sep">|</span>`;
             const rngTxt = (ob.exp_lo1_price && ob.exp_hi1_price)
               ? ` • Dự kiến phiên tới: <b>${plain(ob.exp_lo1_price)} – ${plain(ob.exp_hi1_price)}đ</b>` : "";
             obLines.push(`<div class="fc-ob-stats">Tổng dư mua 3 mức: <b class="dir-up">${fmtVol(ob.total_bid_3)}</b> (sát giá 1: ${ob.bid1_share_pct}%) • Tổng dư bán 3 mức: <b class="dir-down">${fmtVol(ob.total_ask_3)}</b> • Lệch sổ lệnh: <b>${ob.obi_w_pct > 0 ? "+" : ""}${ob.obi_w_pct}%</b>${rngTxt}</div>`);
             if (bidRow || askRow) {
-              obLines.push(`<div class="fc-ob-ladder"><div>${bidRow}</div><div>${askRow}</div></div>`);
+              obLines.push(`<div class="fc-ob-ladder">${bidRow}${midChip}${askRow}</div>`);
             }
             const hasPos = Boolean(adv && adv.has_position);
             const guardTxt = hasPos ? ob.sell_guard_vi : ob.buy_guard_vi;
