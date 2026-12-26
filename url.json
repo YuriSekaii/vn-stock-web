@@ -1,12 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://laser-facts-makers-bush.trycloudflare.com",
-  "lhr": "https://0274ecf7208bfe.app.lhr.life",
+  "lhr": "https://25270351a8bc07.app.lhr.life",
   "backups": [
     "https://laser-facts-makers-bush.trycloudflare.com",
-    "https://0274ecf7208bfe.app.lhr.life"
+    "https://25270351a8bc07.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V21",
-  "updated_at": "2026-12-26 16:46:44"
+  "updated_at": "2026-12-26 17:06:43"
 }
