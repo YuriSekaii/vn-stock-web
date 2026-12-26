@@ -1191,7 +1191,11 @@ body {
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+
+.view-nav::-webkit-scrollbar { display: none; }
 
 .view-btn {
   background: transparent;
@@ -1212,7 +1216,6 @@ body {
   color: #ffffff;
   background: var(--bg-primary);
   border-color: var(--border-color);
-  margin-bottom: -1px;
 }
 
 .ranking-view {
@@ -1849,24 +1852,7 @@ body {
   color: #94a3b8;
 }
 
-/* ================= BETA News Scanner Tab ================= */
-.beta-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  border-radius: 5px;
-  background: rgba(217, 70, 239, 0.22);
-  color: #f0abfc;
-  border: 1px solid rgba(217, 70, 239, 0.55);
-  vertical-align: middle;
-}
-.beta-badge-lg {
-  font-size: 12px;
-  padding: 2px 8px;
-}
+/* ================= News Scanner Tab ================= */
 .news-toolbar {
   display: flex;
   flex-direction: column;
