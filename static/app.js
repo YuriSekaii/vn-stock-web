@@ -2850,6 +2850,7 @@ function renderNews(data) {
         return {
           title: "Tăng 1p (Xác suất đóng cửa xanh phiên tới)",
           body: `<p>Hiện là <b>${dr.p_up_1d}%</b> — nghĩa là có khoảng <b>${dr.p_up_1d}% cơ hội</b> giá đóng cửa phiên tới <b>tăng xanh (&gt;0%)</b> so với hôm nay (chưa tính khoảng <b>~12–14%</b> phiên đóng cửa tham chiếu đi ngang).</p>
+            <p>Khi có đủ chuỗi dữ liệu sổ lệnh nhiều phút trong phiên, xác suất này được điều chỉnh mượt từ <b>diễn biến sổ lệnh cả phiên</b> thay vì nhảy theo một nhịp kê lệnh tức thời.</p>
             <div class="help-tip"><b>Mẹo đọc nhanh:</b> Đừng chỉ nhìn mốc cố định 50% — hãy so với ô <b>TB Đóng Xanh (20p)</b> ở tab <b>🌐 Thị Trường</b>. Khi thị trường đang yếu (trung bình chỉ khoảng 35–42% mã đóng xanh mỗi phiên), mức 48–50% đã cao hơn mặt bằng chung (~55% cơ hội đóng cửa xanh hoặc tham chiếu).</div>`
         };
       case "fc-up5":
