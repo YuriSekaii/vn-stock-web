@@ -645,7 +645,7 @@ function renderStockDetail(data) {
     const lines = (xs, key) => xs.map(o => `Lệnh ${Number(o.n)}: ${plain(o[key])}`).join("<br>");
     const buyEl = document.getElementById("kpi-buy-zone");
     const sellEl = document.getElementById("kpi-sell-target");
-    if (buyEl) buyEl.innerHTML = ords.length > 1 ? lines(ords, "buy") : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : "Chờ điểm mua");
+    if (buyEl) buyEl.innerHTML = ords.length > 1 ? lines(ords, "buy") : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : (adv.has_position ? "Không mua thêm" : "Chờ điểm mua"));
     if (sellEl) {
       if (sells.length > 1) {
         const isRec = sells.some(x => x.recovery_mode);
@@ -2767,7 +2767,7 @@ function renderNews(data) {
               <div class="help-tip"><b>Cách làm:</b> Bán dần vào các phiên xanh có lực mua, tránh để một khoản lỗ vừa biến thành lỗ nặng.</div>`
           };
         }
-        if (rx && rx.active && rx.mode === "SCALE_OUT_2T" && rx.target2_price > rx.target1_price) {
+        if (rx && rx.active && (rx.mode === "SCALE_OUT_2T" || rx.mode === "WAIT_BOUNCE_2T") && rx.target2_price > rx.target1_price) {
           return {
             title: "🚀 Mục Tiêu Bán (Chia 2 mốc bán hồi)",
             body: `<p>Thay vì chờ giá về tận giá vốn cũ rất xa, bạn chia đôi số cổ phiếu đang giữ để bán khi giá hồi lên:</p>
