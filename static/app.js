@@ -2828,8 +2828,8 @@ function renderNews(data) {
       case "fc-day1":
         return {
           title: "⏱️ Biên Độ Dự Kiến Phiên Tới",
-          body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất có thể dao động trong <b>1 phiên giao dịch tiếp theo</b>: <b>${fmtVnd(fc.next_day_low)} – ${fmtVnd(fc.next_day_high)}</b>.</p>
-            <div class="help-tip"><b>Cách dùng:</b> Giúp bạn biết mức giá đặt mua hoặc bán trong ngày có hợp lý hay quá xa thực tế.</div>`
+          body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất có khoảng <b>~78–80% khả năng</b> bao trọn dao động ở <b>1 phiên giao dịch tiếp theo</b>: <b>${fmtVnd(fc.next_day_low)} – ${fmtVnd(fc.next_day_high)}</b> (đã tự mở rộng khi cổ phiếu vừa rung lắc mạnh hoặc chạm sàn${fc.next_day_stgcn_fused ? " và kết hợp thêm diễn biến sổ lệnh nhiều phút trong phiên" : ""}).</p>
+            <div class="help-tip"><b>Cách dùng:</b> Giúp bạn biết mức giá đặt mua hoặc bán trong ngày có sát thực tế hay quá xa biên độ phiên tới.</div>`
         };
       case "fc-dyn":
         return {
@@ -2877,12 +2877,17 @@ function renderNews(data) {
           body: `<p>Hiện là <b>${dr.p_drop5_5d}%</b> — trong <b>5 phiên tới</b>, có khoảng ${dr.p_drop5_5d}% cơ hội cổ phiếu <b>có lúc rơi từ -5% trở xuống</b> so với giá hôm nay.</p>
             <div class="help-tip"><b>Cách dùng:</b> Con số này càng cao thì càng dễ bị rung lắc mạnh; không nên vội mua sớm ở giá cao.</div>`
         };
-      case "fc-sup":
+      case "fc-sup": {
+        const supRef = dr && dr.sup_ref_price ? fmtVnd(dr.sup_ref_price) : null;
+        const supDetail = dr && dr.sup_broken_warning
+          ? `Mã này đã <b>thủng các vùng đáy hỗ trợ gần đây</b>, nên con số này đo xác suất <b>không bị giảm sâu thêm quá vùng đáy hiện tại</b>${supRef ? ` (mốc ${supRef})` : ""} trong 5 phiên tới.`
+          : `Xác suất cổ phiếu <b>giữ được vùng hỗ trợ gần nhất</b>${supRef ? ` (quanh mốc <b>${supRef}</b>)` : ""} trong 5 phiên tới.`;
         return {
           title: "Giữ Hỗ Trợ 5p — Độ bền vùng đáy",
-          body: `<p>Hiện là <b>${dr.p_sup_hold_5d}%</b> — xác suất cổ phiếu <b>không bị thủng vùng đáy hỗ trợ gần nhất</b> trong 5 phiên tới.</p>
-            <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (80%–95%+) cho thấy vùng đỡ giá khá cứng; tỷ lệ thấp nghĩa là dễ xuyên đáy xuống sâu hơn.</div>`
+          body: `<p>Hiện là <b>${dr.p_sup_hold_5d}%</b> — ${supDetail}</p>
+            <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (70%+) cho thấy vùng đỡ giá khá bền; tỷ lệ thấp (dưới 50%) nghĩa là rất dễ bị thủng tiếp xuống sâu hơn — nên kiên nhẫn chờ ổn định, tránh bắt đáy vội.</div>`
         };
+      }
       case "fc-flr-hit":
         return {
           title: "Nguy Cơ Sàn 5p",
