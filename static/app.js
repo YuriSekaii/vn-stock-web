@@ -627,7 +627,11 @@ function renderStockDetail(data) {
     safeSetText("card-setup-badge", setupText);
     safeSetDisplay("card-setup-badge", setupText ? "" : "none");
     safeSetText("card-pos-badge", `💼 TỶ TRỌNG: ${adv.recommended_position_pct ?? 0}%`);
-    safeSetText("card-conviction-badge", adv.score_label_vi ? `🎯 ${adv.score_label_vi}` : `🎯 ${adv.action_conviction_score ?? 85}%`);
+    const convEl = document.getElementById("card-conviction-badge");
+    if (convEl) {
+      const scoreTxt = adv.score_label_vi ? `🎯 ${adv.score_label_vi}` : `🎯 ${adv.action_conviction_score ?? 85}%`;
+      convEl.innerHTML = `${escapeHtml(scoreTxt)} <span class="help-dot" aria-hidden="true">?</span>`;
+    }
 
     const fc = adv.price_forecast || null;
 
@@ -645,7 +649,24 @@ function renderStockDetail(data) {
     const lines = (xs, key) => xs.map(o => `Lệnh ${Number(o.n)}: ${plain(o[key])}`).join("<br>");
     const buyEl = document.getElementById("kpi-buy-zone");
     const sellEl = document.getElementById("kpi-sell-target");
-    if (buyEl) buyEl.innerHTML = ords.length > 1 ? lines(ords, "buy") : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : (adv.has_position ? "Không mua thêm" : "Chờ điểm mua"));
+    const ob3Live = fc && fc.orderbook_flow && fc.orderbook_flow.ob3;
+    const isFloorLocked = Boolean(
+      (ob3Live && (ob3Live.ob_signal_tier === "floor_lock" || ob3Live.floor_lock))
+      || /kẹt sàn/i.test(String(adv.cycle_summary_vi || ""))
+    );
+    let buySubHtml = "";
+    if ((ords.length > 0 || buyMin > 0) && actionStr.includes("QUAN SÁT") && isFloorLocked) {
+      buySubHtml = `<div class="kpi-sub kpi-sub-warn">Tạm ngưng mua (kẹt sàn)</div>`;
+    } else if (ords.length > 0 && adv.order_placeable === false && Number(adv.order_floor) > 0) {
+      const sessTxt = adv.order_session_today ? "phiên nay" : "phiên mai";
+      buySubHtml = `<div class="kpi-sub">Chưa đặt được ${sessTxt} (sàn ${plain(adv.order_floor)}đ)</div>`;
+    }
+    if (buyEl) {
+      const buyMainHtml = ords.length > 1
+        ? lines(ords, "buy")
+        : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : (adv.has_position ? "Không mua thêm" : "Chờ điểm mua"));
+      buyEl.innerHTML = buyMainHtml + buySubHtml;
+    }
     if (sellEl) {
       if (sells.length > 1) {
         const isRec = sells.some(x => x.recovery_mode);
@@ -653,7 +674,11 @@ function renderStockDetail(data) {
           ? sells.map(x => `Mốc ${Number(x.n)} (50%): ${plain(x.sell)}`).join("<br>")
           : sells.map(x => `${plain(x.sell)} (mua ${plain(x.buy)})`).join("<br>");
       } else if (ords.length > 1 && !sells.length) {
-        sellEl.innerHTML = lines(ords, "sell");
+        const ordSells = ords.map(o => Number(o.sell) || 0).filter(v => v > 0);
+        const allSameSell = ordSells.length === ords.length && ordSells.every(v => v === ordSells[0]);
+        sellEl.innerHTML = allSameSell
+          ? escapeHtml(`Chung ${ords.length} lệnh: ${plain(ordSells[0])}đ`)
+          : lines(ords, "sell");
       } else {
         sellEl.innerHTML = escapeHtml(sellMin > 0 ? fmtRange(sellMin, sellMax, plain) : "Theo dõi cản");
       }
@@ -821,8 +846,14 @@ function renderStockDetail(data) {
             if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
             if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
             const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
+            const qRaw = String(f.latest_quarter || "").trim();
+            const qMatch = qRaw.match(/^(\d{4})-Q([1-4])$/i);
+            const qVi = f.latest_quarter_vi || (qMatch ? `quý ${qMatch[2]}/${qMatch[1]}` : qRaw);
+            const staleBadge = (f.is_stale && qVi)
+              ? ` <span class="pro-stale-tag" title="Dữ liệu báo cáo tài chính gần nhất">🕒 ${escapeHtml(qVi)}</span>`
+              : "";
             tiles.push(`<div class="pro-tile pro-tile-clickable ${fTone}" data-help="pro-fund" data-expand-box="1" tabindex="0">
-              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)}) <span class="help-dot" aria-hidden="true">?</span></div>
+              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)})${staleBadge} <span class="help-dot" aria-hidden="true">?</span></div>
               ${fMetrics.length ? `<div class="pro-tile-metrics">${fMetrics.join(" • ")}</div>` : ""}
               <div class="pro-tile-desc">${escapeHtml(f.summary_vi || "")}</div>
             </div>`);
@@ -926,7 +957,10 @@ function renderStockDetail(data) {
   }
 
   // 3. Render Table Tabs (Hard Facts: Turning Points, S/R Zones, Limits)
-  renderTables(analysis);
+  renderTables(analysis, {
+    currentPrice,
+    dr: adv && adv.price_forecast && adv.price_forecast.direction
+  });
 }
 
 // ================= Plotly Interactive Chart =================
@@ -1056,7 +1090,28 @@ function renderPlotlyChart(data) {
     });
   }
 
-  if (sellMin > 0 && sellMax >= sellMin) {
+  if (sellMin > 0 && (sellMax === sellMin || sellMax === 0)) {
+    shapes.push({
+      type: "line",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: sellMin,
+      y1: sellMin,
+      line: { color: "#d946ef", width: 2, dash: "dash" }
+    });
+    annotations.push({
+      xref: "paper",
+      yref: "y",
+      x: 0.02,
+      y: sellMin,
+      yshift: 10,
+      text: `Mục Tiêu Chốt Lời: ${Number(sellMin).toLocaleString('vi-VN')}đ`,
+      showarrow: false,
+      font: { color: "#d946ef", size: 12, weight: 700 }
+    });
+  } else if (sellMin > 0 && sellMax > sellMin) {
     shapes.push({
       type: "rect",
       xref: "paper",
@@ -1163,8 +1218,14 @@ function _ensurePlotlyViLocale() {
 }
 
 // ================= Tables Render =================
-function renderTables(analysis) {
+function renderTables(analysis, opts = {}) {
   if (!analysis) return;
+  const ctxDr = opts.dr
+    || (currentStockData && currentStockData.advice && currentStockData.advice.price_forecast && currentStockData.advice.price_forecast.direction)
+    || null;
+  const ctxPrice = Number(opts.currentPrice
+    || (currentStockData && currentStockData.metadata && currentStockData.metadata.current_price)
+    || 0);
 
   // Tab 1: Extrema
   const extBody = document.getElementById("extrema-table-body");
@@ -1206,11 +1267,17 @@ function renderTables(analysis) {
       const zMin = Number(z.zone_min) || 0;
       const zMax = Number(z.zone_max) || 0;
       const zMid = Number(z.zone_mid) || 0;
+      const isWeakSup = Boolean(z.testing_or_weak === true)
+        || Boolean(ctxDr && ctxDr.sup_broken_warning && ctxPrice > 0 && zMax >= ctxPrice * 0.99);
+      const weakTag = isWeakSup
+        ? ` <span class="sr-weak-tag">Đang kiểm định / dễ thủng</span>`
+        : "";
+      const touchColor = isWeakSup ? "#f59e0b" : "var(--color-up)";
       tr.innerHTML = `
         <td>${zMin.toLocaleString('vi-VN')}</td>
         <td>${zMax.toLocaleString('vi-VN')}</td>
         <td><b>${zMid.toLocaleString('vi-VN')}</b></td>
-        <td><span style="color: var(--color-up); font-weight: 800;">${z.touches ?? 1} lần</span></td>
+        <td><span style="color: ${touchColor}; font-weight: 800;">${z.touches ?? 1} lần</span>${weakTag}</td>
       `;
       supBody.appendChild(tr);
     });
@@ -1809,11 +1876,21 @@ function renderFocus(data) {
     ? `Cập nhật ${escapeHtml(data.checked_at.slice(11))}`
     : (data.market_open ? "Đang cập nhật giá..." : "Ngoài giờ GD");
   let html = `<div class="focus-title">🎯 Sắp tới giá mua <span class="focus-note" style="font-weight:500; font-size:12px; margin-left:8px;">(${priceNote})</span></div>`;
+  if (data.slots_full === true && data.slots_note_vi) {
+    html += `<div class="focus-banner focus-banner-warn">🛡️ ${escapeHtml(data.slots_note_vi)}</div>`;
+  } else if (data.slots_note_vi) {
+    html += `<div class="focus-banner focus-banner-info">📋 ${escapeHtml(data.slots_note_vi)}</div>`;
+  }
   if (!items.length) {
     html += `<div class="focus-empty">Chưa có lệnh mua chờ. Bấm <b>🔍 Quét &amp; Xếp Hạng Hôm Nay</b> để tạo danh sách.</div>`;
     box.innerHTML = html;
     box.style.display = "block";
     return;
+  }
+  if (data.placeable_note_vi && Number(data.placeable_count) === 0) {
+    html += `<div class="focus-banner focus-banner-muted">⏸ ${escapeHtml(data.placeable_note_vi)}</div>`;
+  } else if (data.placeable_note_vi) {
+    html += `<div class="focus-banner focus-banner-info">✅ ${escapeHtml(data.placeable_note_vi)}</div>`;
   }
   html += `<div class="focus-list">`;
   items.forEach(w => {
@@ -1827,9 +1904,18 @@ function renderFocus(data) {
       : `cách <b>${vnPct(w.gap_pct)}%</b>`;
     const odds = !has || w.status === "hit" ? "" :
       `<span class="rank-level">Khớp ~<b>1/${w.fill_one_in}</b></span>`;
-    const place = !(Number(w.floor) > 0) ? "" : w.placeable
-      ? `<span class="rank-level place-ok">✅ Đặt được LO</span>`
-      : `<span class="rank-level place-wait">⏸ Chưa đặt được (sàn ${fmtVnd(w.floor)})</span>`;
+    let place = "";
+    if (w.placeable_label_vi) {
+      const floorExtra = (!w.placeable && Number(w.floor) > 0) ? ` — sàn ${fmtVnd(w.floor)}` : "";
+      place = w.placeable
+        ? `<span class="rank-level place-ok">✅ ${escapeHtml(w.placeable_label_vi)}</span>`
+        : `<span class="rank-level place-wait">⏸ ${escapeHtml(w.placeable_label_vi)}${floorExtra}</span>`;
+    } else if (Number(w.floor) > 0) {
+      place = w.placeable
+        ? `<span class="rank-level place-ok">✅ Đặt được LO</span>`
+        : `<span class="rank-level place-wait">⏸ Chưa đặt được (sàn ${fmtVnd(w.floor)})</span>`;
+    }
+    const isBackup = Boolean(w.slots_full || String(w.action || "").toUpperCase() === "DỰ PHÒNG");
     let money = "";
     const pct = Number(w.position_pct) || 0;
     if (pct > 0 && amount > 0) {
@@ -1842,6 +1928,7 @@ function renderFocus(data) {
         <div class="focus-head">
           <button class="focus-ticker" data-focus-ticker="${escapeHtml(w.ticker)}" data-focus-date="${escapeHtml(w.advice_date)}" title="Xem chi tiết ${escapeHtml(w.ticker)}">${escapeHtml(w.ticker)} →</button>
           ${w.order_no ? `<span class="focus-order">Lệnh ${Number(w.order_no)}</span>` : ""}
+          ${isBackup ? `<span class="focus-backup-chip">Dự phòng</span>` : ""}
           <span class="focus-chip ${chip[0]}">${chip[1]}</span>
           <span class="focus-gap">${has ? `Giá <b>${fmtVnd(w.price)}</b> • ` : ""}${gapText}</span>
         </div>
@@ -2419,7 +2506,11 @@ function renderAlerts(st) {
   const sells = watch.filter(w => w.side === "sell");
   const when = st.checked_at ? `Kiểm tra lần cuối ${alertEsc(st.checked_at.slice(11))}` : "Chưa kiểm tra hôm nay";
   const hours = st.market_open ? `đang trong giờ giao dịch, tự kiểm tra mỗi ${st.poll_minutes} phút` : "ngoài giờ giao dịch, tạm dừng kiểm tra";
-  sub.innerHTML = `Theo dõi ${buys.length} mã có lệnh mua chờ và ${sells.length} mã đang giữ chờ bán. ${when}, ${hours}.`
+  const cutCount = sells.filter(w => w.kind === "cut_loss").length;
+  const sellSummary = cutCount > 0
+    ? `${sells.length} mốc bán mã đang giữ (gồm ${cutCount} mốc cắt lỗ / hạ tỷ trọng)`
+    : `${sells.length} mã đang giữ chờ bán`;
+  sub.innerHTML = `Theo dõi ${buys.length} mã có lệnh mua chờ và ${sellSummary}. ${when}, ${hours}.`
     + (st.error ? ` <br>⚠️ Lần kiểm tra gần nhất chưa lấy được giá.` : "");
 
   const events = (st.events || []).slice().reverse();
@@ -2445,16 +2536,31 @@ function renderAlerts(st) {
   }
   if (sells.length) {
     const label = { hit: "Đã chạm giá bán", near: `Còn dưới ${st.near_pct}%`, far: "Còn xa" };
-    const rows = sells.map(w => `<tr>
-        <td><b>${alertEsc(w.ticker)}</b></td>
+    const rows = sells.map(w => {
+      const kind = String(w.kind || "").toLowerCase();
+      const targetPx = w.target != null ? w.target : w.sell;
+      let stCls = `alert-status ${alertEsc(w.status || "far")}`;
+      let stTxt = w.label_vi || label[w.status] || "--";
+      if (kind === "cut_loss") {
+        stCls = w.status === "far" ? "alert-status kind-cut cut-far" : "alert-status kind-cut";
+        stTxt = w.label_vi || "Cắt lỗ / Hạ tỷ trọng";
+      } else if (kind === "recovery") {
+        stCls = `alert-status kind-recovery ${alertEsc(w.status || "far")}`;
+        stTxt = w.label_vi || (w.status === "hit" ? "Bán hồi (đã chạm mốc)" : w.status === "near" ? "Bán hồi (sắp chạm mốc)" : "Bán hồi");
+      }
+      const trancheHtml = w.tranche_label_vi ? ` <span class="alert-tranche">${alertEsc(w.tranche_label_vi)}</span>` : "";
+      return `<tr>
+        <td><b>${alertEsc(w.ticker)}</b>${trancheHtml}</td>
         <td class="num">${alertMoney(w.price)}</td>
         <td class="num">${alertMoney(w.avg)}</td>
-        <td class="num">${alertMoney(w.sell)}</td>
+        <td class="num">${alertMoney(targetPx)}</td>
         <td class="num">${gap(w)}</td>
-        <td class="alert-status ${alertEsc(w.status || "far")}">${alertEsc(label[w.status] || "--")}</td>
-      </tr>`).join("");
-    html += `<div class="alert-section">Mã đang giữ, chờ bán</div><table class="alert-table">
-        <thead><tr><th>Mã</th><th style="text-align:right">Giá</th><th style="text-align:right">Giá vốn</th><th style="text-align:right">Giá bán</th><th style="text-align:right">Còn cách</th><th>Trạng thái</th></tr></thead>
+        <td class="${stCls}">${alertEsc(stTxt)}</td>
+      </tr>`;
+    }).join("");
+    const sellHeading = cutCount > 0 ? "Mã đang giữ (cắt lỗ / bán hồi / chốt lời)" : "Mã đang giữ, chờ bán";
+    html += `<div class="alert-section">${sellHeading}</div><table class="alert-table">
+        <thead><tr><th>Mã</th><th style="text-align:right">Giá</th><th style="text-align:right">Giá vốn</th><th style="text-align:right">Giá mục tiêu</th><th style="text-align:right">Còn cách</th><th>Trạng thái</th></tr></thead>
         <tbody>${rows}</tbody></table>`;
   }
   document.getElementById("alert-watch").innerHTML = html ||
@@ -2739,6 +2845,15 @@ function renderNews(data) {
     const stopLoss = Number(adv.stop_loss_price) || 0;
 
     switch (key) {
+      case "card-score": {
+        const scoreLbl = adv.score_label_vi ? `<b>${escapeHtml(adv.score_label_vi)}</b>` : `<b>${adv.action_conviction_score ?? 85}%</b>`;
+        return {
+          title: "🎯 Điểm Mô Hình (Xếp hạng tab Gợi Ý Mã Nên Mua)",
+          body: `<p>Hiện tại: ${scoreLbl}.</p>
+            <p>Đây là điểm xếp hạng từ tab <b>🏆 Gợi Ý Mã Nên Mua</b>, đo <b>cơ hội bật hồi khi bạn đặt lệnh mua LO chờ ở vùng giá sâu</b> (thấp hơn giá hiện tại) và giúp so sánh mức ưu tiên giữa các mã.</p>
+            <div class="help-tip"><b>Lưu ý:</b> Điểm mô hình cao <b>không phải là gợi ý mua đuổi giá hiện tại hay khẳng định cổ phiếu an toàn tuyệt đối</b> — bạn luôn cần xem kèm hành động khuyến nghị, tình trạng sổ lệnh (kẹt sàn hay bình thường), sức khỏe tài chính và các xác suất rủi ro bên dưới.</div>`
+        };
+      }
       case "kpi-buy": {
         const list = ords.length > 1
           ? `<ul>${ords.map(o => `<li><b>Lệnh ${Number(o.n)}: ${fmtVnd(o.buy)}</b> — chờ giá điều chỉnh về vùng này để mua từng phần.</li>`).join("")}</ul>`
@@ -2778,25 +2893,42 @@ function renderNews(data) {
               <div class="help-tip"><b>Cách làm:</b> Đặt sẵn 2 lệnh bán giới hạn ở Mốc 1 và Mốc 2 để không bỏ lỡ nhịp hồi ngắn.</div>`
           };
         }
-        let lowP = 0, highP = 0, lowLbl = "Lệnh 2", highLbl = "Lệnh 1";
         if (sells.length > 1) {
-          const vals = sells.map(x => Number(x.sell) || 0).filter(Boolean).sort((a, b) => a - b);
-          lowP = vals[0]; highP = vals[vals.length - 1];
-        } else if (ords.length > 1) {
-          const vals = ords.map(x => Number(x.sell) || 0).filter(Boolean).sort((a, b) => a - b);
-          lowP = vals[0]; highP = vals[vals.length - 1];
+          const isRec = sells.some(x => x.recovery_mode);
+          const listHtml = isRec
+            ? sells.map((x, i) => `<li><b>Mốc ${Number(x.n || i + 1)} (50%):</b> đặt bán LO tại <b>${fmtVnd(x.sell)}</b>.</li>`).join("")
+            : sells.map((x, i) => `<li><b>Phần ${Number(x.n || i + 1)}</b>${Number(x.buy) > 0 ? ` (mua ${fmtVnd(x.buy)})` : ""}: bán LO tại <b>${fmtVnd(x.sell)}</b>${Number(x.shares) > 0 ? ` (${Number(x.shares).toLocaleString("vi-VN")} cp)` : ""}.</li>`).join("");
+          return {
+            title: isRec ? "🚀 Mục Tiêu Bán (Chia 2 mốc bán hồi)" : "🚀 Mục Tiêu Bán (Theo từng phần đang giữ)",
+            body: `<p>${isRec ? "Cổ phiếu đang giữ được chia thành 2 mốc bán LO để tận dụng nhịp hồi:" : "Mỗi phần cổ phiếu bạn đã mua đi kèm một mức bán LO tương ứng với giá mua của phần đó:"}</p>
+              <ul>${listHtml}</ul>
+              <div class="help-tip"><b>Cách làm:</b> Khi hàng đã về tài khoản (đủ T+2.5), bạn đặt sẵn lệnh bán giới hạn LO theo từng mốc tương ứng.</div>`
+          };
         }
-        const pairTxt = (lowP > 0 && highP > lowP)
-          ? `<p>Hai mốc bán hiện tại: <b>${lowLbl} (${fmtVnd(lowP)})</b> ở thấp hơn và <b>${highLbl} (${fmtVnd(highP)})</b> ở cao hơn.</p>
-             <ul>
-               <li><b>Khi giá tăng vượt qua ${fmtVnd(lowP)} (${lowLbl}):</b> bạn <b>chưa vội bán ngay</b> mà chờ giá đi tiếp lên <b>${fmtVnd(highP)} (${highLbl})</b>.</li>
-               <li><b>Nếu giá vượt ${fmtVnd(lowP)} rồi quay đầu rơi lại:</b> bạn <b>bán ngay quanh ${fmtVnd(lowP)}</b> để giữ phần lãi, không để mất lãi.</li>
-               <li><b>Nếu giá giữ vững và tăng tiếp:</b> chốt lời tại <b>${fmtVnd(highP)} (${highLbl})</b>.</li>
-             </ul>
-             <div class="help-tip"><b>Mẹo nhỏ:</b> Nếu bạn theo dõi bảng điện trực tiếp, cho giá dao động nhẹ 1–2 bước giá quanh ${fmtVnd(lowP)} rồi mới quyết định để tránh bị rung rủ sớm.</div>`
-          : `<p>Mục tiêu bán gợi ý: <b>${fmtVnd(adv.sell_target_min || adv.sell_target_max)}</b>.</p>
-             <div class="help-tip"><b>Cách làm:</b> Khi hàng đã về tài khoản (đủ T+2.5), có thể đặt sẵn lệnh bán giới hạn ở vùng giá này.</div>`;
-        return { title: "🚀 Mục Tiêu Bán (Cách chốt lời)", body: pairTxt };
+        if (ords.length > 1) {
+          const ordSells = ords.map(o => Number(o.sell) || 0).filter(v => v > 0);
+          const allSame = ordSells.length === ords.length && ordSells.every(v => v === ordSells[0]);
+          const fmtGain = o => {
+            const b = Number(o.buy) || 0, s = Number(o.sell) || 0;
+            return (b > 0 && s > b) ? ` (+${(((s / b) - 1) * 100).toFixed(1).replace(".", ",")}%)` : "";
+          };
+          const listHtml = ords.map(o => `<li><b>Lệnh ${Number(o.n)}</b> (mua ${fmtVnd(o.buy)}) → bán ở <b>${fmtVnd(o.sell)}</b>${fmtGain(o)}.</li>`).join("");
+          return {
+            title: "🚀 Mục Tiêu Bán (Tương ứng từng lệnh mua)",
+            body: allSame
+              ? `<p>Cả <b>${ords.length} lệnh mua chờ</b> đều có chung một mức mục tiêu chốt lời tại <b>${fmtVnd(ordSells[0])}</b>:</p>
+                 <ul>${listHtml}</ul>
+                 <div class="help-tip"><b>Cách làm:</b> Khớp lệnh nào thì sau khi hàng về tài khoản (đủ T+2.5), bạn đặt lệnh bán giới hạn LO cho phần đó ở <b>${fmtVnd(ordSells[0])}</b>. Nếu khớp cả 2 lệnh, bạn đặt bán chung ở cùng mức giá này.</div>`
+              : `<p>Mỗi giá bán tương ứng trực tiếp với từng lệnh mua chờ cùng số thứ tự:</p>
+                 <ul>${listHtml}</ul>
+                 <div class="help-tip"><b>Cách làm:</b> Khớp lệnh mua nào thì sau khi hàng về tài khoản (đủ T+2.5), bạn đặt lệnh bán giới hạn LO cho đúng phần cổ phiếu của lệnh đó tại mức giá bán đi kèm.</div>`
+          };
+        }
+        return {
+          title: "🚀 Mục Tiêu Bán (Cách chốt lời)",
+          body: `<p>Mục tiêu bán gợi ý: <b>${fmtVnd(adv.sell_target_min || adv.sell_target_max)}</b>.</p>
+            <div class="help-tip"><b>Cách làm:</b> Khi hàng đã về tài khoản (đủ T+2.5), bạn có thể đặt sẵn lệnh bán giới hạn LO ở vùng giá này.</div>`
+        };
       }
       case "kpi-stop":
         return {
@@ -3386,6 +3518,9 @@ function renderMarketOverview(data) {
         <div class="mkt-avg-kpi" data-help="mkt-green-avg" tabindex="0">
           <div class="mkt-k-lbl">TB Đóng Xanh / Tham chiếu / Đỏ (20p) <span class="help-dot" aria-hidden="true">?</span></div>
           <div class="mkt-k-val"><span class="color-up">${ma.avg20_pct_up != null ? `${ma.avg20_pct_up}%` : "--"}</span> xanh • <span class="color-ref">${ma.avg20_pct_flat != null ? `${ma.avg20_pct_flat}%` : "--"}</span> TC • <span class="color-down">${ma.avg20_pct_down != null ? `${ma.avg20_pct_down}%` : "--"}</span> đỏ</div>
+          <div class="mkt-k-sub">${ma.avg_p_up_1d != null
+            ? `Dự báo TB Tăng 1p: <b>${ma.avg_p_up_1d}%</b>${ma.avg_p_up_5d != null ? ` • 5p: <b>${ma.avg_p_up_5d}%</b>` : ""} (${ma.n_scored || 0} mã)`
+            : `TB dự báo mô hình: đang chờ đủ ≥50 mã (mới quét ${ma.n_scored || 0} mã) — dùng tỷ lệ xanh thực tế 20p ở trên`}</div>
         </div>
         <div class="mkt-avg-kpi" data-help="mkt-atr-slot" tabindex="0">
           <div class="mkt-k-lbl">Biến động TB (ATR) • Tỷ trọng chuẩn <span class="help-dot" aria-hidden="true">?</span></div>
