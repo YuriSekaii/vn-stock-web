@@ -317,11 +317,12 @@ async function loadDates() {
   }
 }
 
-async function loadWatchlist() {
+async function loadWatchlist(attempt = 0) {
   const seq = ++watchlistLoadSeq;
+  const saved = getSavedQuickList();
+  const container = document.getElementById("watchlist-grid");
+  if (!container) return;
   try {
-    const saved = getSavedQuickList();
-    const container = document.getElementById("watchlist-grid");
     safeSetDisplay("btn-reset-quick", saved.length > 0 ? "inline-block" : "none");
 
     if (saved.length === 0) {
@@ -330,9 +331,16 @@ async function loadWatchlist() {
       return;
     }
 
+    safeSetText("watchlist-count", String(saved.length));
+    if (!container.querySelector(".stock-pill")) {
+      container.innerHTML = `<div class="quick-list-empty">Đang tải ${saved.length} mã Bấm Nhanh...</div>`;
+    }
+
     const url = `/api/watchlist?date=${encodeURIComponent(currentDate)}&symbols=${encodeURIComponent(saved.join(","))}`;
     const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (!data || !Array.isArray(data.watchlist)) throw new Error("Invalid watchlist payload");
     if (seq !== watchlistLoadSeq) return;
     container.innerHTML = "";
     safeSetText("watchlist-count", String(data.watchlist.length));
@@ -384,6 +392,23 @@ async function loadWatchlist() {
     });
   } catch (err) {
     console.error("Error loading watchlist:", err);
+    if (seq !== watchlistLoadSeq) return;
+    if (!container.querySelector(".stock-pill") && saved.length > 0) {
+      container.innerHTML = "";
+      saved.forEach(sym => {
+        const pill = document.createElement("div");
+        pill.className = `stock-pill ${sym === currentTicker ? 'active' : ''}`;
+        pill.setAttribute("data-symbol", sym);
+        pill.addEventListener("click", () => selectTicker(sym));
+        pill.innerHTML = `<div class="stock-pill-symbol">${sym}</div><div class="stock-pill-action action-pill-pending">Đang tải lại...</div>`;
+        container.appendChild(pill);
+      });
+    }
+    if (attempt < 2) {
+      setTimeout(() => {
+        if (seq === watchlistLoadSeq) loadWatchlist(attempt + 1);
+      }, 1500 * (attempt + 1));
+    }
   }
 }
 
