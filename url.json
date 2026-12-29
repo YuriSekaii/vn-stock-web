@@ -1,11 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
-  "cloudflare": "",
+  "cloudflare": "https://nec-effective-delegation-retailers.trycloudflare.com",
   "lhr": "https://d5e2ccff6b33d5.app.lhr.life",
   "backups": [
+    "https://nec-effective-delegation-retailers.trycloudflare.com",
     "https://d5e2ccff6b33d5.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V24",
-  "updated_at": "2026-12-29 09:44:41"
+  "updated_at": "2026-12-29 09:45:23"
 }
