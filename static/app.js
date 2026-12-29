@@ -2957,12 +2957,19 @@ function renderNews(data) {
           body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà tăng sẽ gặp lực bán mạnh trong 20 phiên tới (${sz.ceil_20d_min ? `<b>${fmtVnd(sz.ceil_20d_min)} – ${fmtVnd(sz.ceil_20d_max)}</b>` : "tính từ lịch sử"}).</p>
             <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
         };
-      case "fc-day1":
+      case "fc-day1": {
+        const covPct = fc.next_day_cov_pct || 70;
+        const clCovPct = fc.next_day_close_cov_pct || 85;
+        const typHtml = (fc.next_day_typical_low && fc.next_day_typical_high)
+          ? `<p><b>Vùng dao động thường gặp nhất (trung vị):</b> <b>${fmtVnd(fc.next_day_typical_low)} – ${fmtVnd(fc.next_day_typical_high)}</b>.</p>`
+          : "";
         return {
           title: "⏱️ Biên Độ Dự Kiến Phiên Tới",
-          body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất có khoảng <b>~78–80% khả năng</b> bao trọn dao động ở <b>1 phiên giao dịch tiếp theo</b>: <b>${fmtVnd(fc.next_day_low)} – ${fmtVnd(fc.next_day_high)}</b> (đã tự mở rộng khi cổ phiếu vừa rung lắc mạnh hoặc chạm sàn${fc.next_day_stgcn_fused ? " và kết hợp thêm diễn biến sổ lệnh nhiều phút trong phiên" : ""}).</p>
+          body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất ở <b>1 phiên giao dịch tiếp theo</b>: <b>${fmtVnd(fc.next_day_low)} – ${fmtVnd(fc.next_day_high)}</b> (có khoảng <b>~${covPct}% khả năng</b> bao trọn cả biên độ cao–thấp trong phiên và khoảng <b>~${clCovPct}% khả năng</b> bao trọn giá đóng cửa; đã tự điều chỉnh theo biến động toàn thị trường, trạng thái chạm sàn/trần${fc.next_day_stgcn_fused ? " và sổ lệnh nhiều phút gần nhất" : ""}).</p>
+            ${typHtml}
             <div class="help-tip"><b>Cách dùng:</b> Giúp bạn biết mức giá đặt mua hoặc bán trong ngày có sát thực tế hay quá xa biên độ phiên tới.</div>`
         };
+      }
       case "fc-dyn":
         return {
           title: "🔄 Giá Bán Động (T+0 / T+2)",
