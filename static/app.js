@@ -60,7 +60,7 @@ function saveQuickList(list) {
   }
 }
 
-async function initUserSession() {
+async function initUserSession({ skipWatchlist = false } = {}) {
   try {
     const res = await fetch("/api/me");
     if (!res.ok) return;
@@ -81,7 +81,7 @@ async function initUserSession() {
         if (remote.length > 0) {
           localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(remote));
           updateStarButton();
-          loadWatchlist();
+          if (!skipWatchlist) loadWatchlist();
         } else {
           const local = getSavedQuickList();
           if (local.length > 0) saveQuickList(local);
@@ -196,8 +196,10 @@ document.addEventListener("DOMContentLoaded", () => {
   initPortfolioView();
   initRankingView();
   initNewsView();
-  initUserSession();
-  loadDates();
+  Promise.all([initUserSession({ skipWatchlist: true }), loadDates({ deferInitialLoads: true })]).then(() => {
+    loadWatchlist();
+    loadStockDetail(currentTicker);
+  });
   startIdleWatchdog();
   initAlerts();
   initHoldingDialog();
@@ -287,7 +289,7 @@ function initEventListeners() {
 }
 
 // ================= API Loaders =================
-async function loadDates() {
+async function loadDates({ deferInitialLoads = false } = {}) {
   try {
     const res = await fetch("/api/dates");
     if (res.status === 401) {
@@ -309,9 +311,11 @@ async function loadDates() {
     currentDate = data.default_date || data.dates[0];
     select.value = currentDate;
     
-    // Load Watchlist & initial stock
-    loadWatchlist();
-    loadStockDetail(currentTicker);
+    if (!deferInitialLoads) {
+      // Load Watchlist & initial stock
+      loadWatchlist();
+      loadStockDetail(currentTicker);
+    }
   } catch (err) {
     console.error("Error loading dates:", err);
   }
