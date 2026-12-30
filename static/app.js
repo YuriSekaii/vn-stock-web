@@ -683,10 +683,18 @@ function renderStockDetail(data) {
       (ob3Live && (ob3Live.ob_signal_tier === "floor_lock" || ob3Live.floor_lock))
       || /kẹt sàn/i.test(String(adv.cycle_summary_vi || ""))
     );
+    const buyPlaceable = ords.length > 0 ? ords.some(o => o.placeable !== false) : adv.order_placeable;
     let buySubHtml = "";
-    if ((ords.length > 0 || buyMin > 0) && actionStr.includes("QUAN SÁT") && isFloorLocked) {
+    if ((ords.length > 0 || buyMin > 0) && isFloorLocked && (actionStr.includes("QUAN SÁT") || adv.buy_more_eligible)) {
       buySubHtml = `<div class="kpi-sub kpi-sub-warn">Tạm ngưng mua (kẹt sàn)</div>`;
-    } else if (ords.length > 0 && adv.order_placeable === false && Number(adv.order_floor) > 0) {
+    } else if (adv.buy_more_eligible && (ords.length > 0 || buyMin > 0)) {
+      const rankTag = adv.list_rank ? ` (Top ${Number(adv.list_rank)} gợi ý)` : "";
+      const sessTxt = adv.order_session_today ? "phiên nay" : "phiên mai";
+      const flrNote = (buyPlaceable === false && Number(adv.order_floor) > 0)
+        ? ` • chưa đặt được ${sessTxt} (sàn ${plain(adv.order_floor)}đ)`
+        : "";
+      buySubHtml = `<div class="kpi-sub">Mua thêm hạ giá vốn${rankTag}${flrNote}</div>`;
+    } else if (ords.length > 0 && buyPlaceable === false && Number(adv.order_floor) > 0) {
       const sessTxt = adv.order_session_today ? "phiên nay" : "phiên mai";
       buySubHtml = `<div class="kpi-sub">Chưa đặt được ${sessTxt} (sàn ${plain(adv.order_floor)}đ)</div>`;
     }
@@ -1096,7 +1104,28 @@ function renderPlotlyChart(data) {
   const sellMax = adv.sell_target_max || 0;
   const stopLoss = adv.stop_loss_price || 0;
 
-  if (buyMin > 0 && buyMax >= buyMin) {
+  if (buyMin > 0 && buyMax === buyMin) {
+    shapes.push({
+      type: "line",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: buyMin,
+      y1: buyMin,
+      line: { color: "#22c55e", width: 2, dash: "dash" }
+    });
+    annotations.push({
+      xref: "paper",
+      yref: "y",
+      x: 0.02,
+      y: buyMin,
+      yshift: 10,
+      text: `${adv.buy_more_eligible ? "Mua Thêm" : "Điểm Mua"}: ${Number(buyMin).toLocaleString('vi-VN')}đ`,
+      showarrow: false,
+      font: { color: "#22c55e", size: 12, weight: 700 }
+    });
+  } else if (buyMin > 0 && buyMax > buyMin) {
     shapes.push({
       type: "rect",
       xref: "paper",
@@ -1113,7 +1142,7 @@ function renderPlotlyChart(data) {
       yref: "y",
       x: 0.02,
       y: buyMax,
-      text: "Vùng Mua Gom",
+      text: adv.buy_more_eligible ? "Vùng Mua Thêm" : "Vùng Mua Gom",
       showarrow: false,
       font: { color: "#22c55e", size: 12, weight: 700 }
     });
@@ -2884,9 +2913,33 @@ function renderNews(data) {
         };
       }
       case "kpi-buy": {
+        const bMin = Number(adv.buy_zone_min) || 0;
+        const bMax = Number(adv.buy_zone_max) || 0;
+        if (adv.has_position && !ords.length && bMin <= 0) {
+          const isCut = String(adv.action || "").toUpperCase().includes("CẮT LỖ") || (rx && rx.active && rx.mode === "CUT_NOW");
+          return {
+            title: "🎯 Vùng Mua (Không mua thêm)",
+            body: isCut
+              ? `<p>Mã này đang ở diện <b>Cắt lỗ / hạ tỷ trọng</b> và xác suất hồi ngắn hạn yếu — không nên mua bình quân giá xuống.</p>
+                 <div class="help-tip"><b>Nguyên tắc:</b> Chỉ cân nhắc mua thêm hạ giá vốn với các mã còn khả năng hồi và nằm trong <b>Top 10 tab Gợi Ý Mã Nên Mua</b>.</div>`
+              : `<p>Hệ thống hiện không gợi ý mua thêm vì mã này <b>không nằm trong Top 10 tab Gợi Ý Mã Nên Mua</b> hoặc giá hiện tại chưa thấp hơn giá vốn của bạn.</p>
+                 <div class="help-tip"><b>Nguyên tắc:</b> Ưu tiên tập trung vốn vào các mã mạnh nhất trong Top 10 thay vì mua thêm dàn trải.</div>`
+          };
+        }
         const list = ords.length > 1
           ? `<ul>${ords.map(o => `<li><b>Lệnh ${Number(o.n)}: ${fmtVnd(o.buy)}</b> — chờ giá điều chỉnh về vùng này để mua từng phần.</li>`).join("")}</ul>`
-          : `<p>Giá gợi ý hiện tại: <b>${fmtVnd(adv.buy_zone_min || adv.buy_zone_max)}</b>.</p>`;
+          : `<p>Giá gợi ý hiện tại: <b>${fmtVnd(bMin || bMax)}</b>.</p>`;
+        if (adv.has_position && adv.buy_more_eligible) {
+          const stopTxt = Number(adv.stop_loss_price) > 0
+            ? `<p>Chỉ đặt lệnh mua thêm ở trên mốc cắt lỗ <b>${fmtVnd(adv.stop_loss_price)}</b>; nếu giá đóng cửa thủng mốc này thì hủy lệnh mua và tuân thủ cắt lỗ.</p>`
+            : "";
+          return {
+            title: "🎯 Vùng Mua Thêm (Hạ giá vốn — Top Gợi Ý)",
+            body: `<p>Mã này nằm trong <b>Top ${Number(adv.list_rank || 10)} tab Gợi Ý Mã Nên Mua</b> và còn khả năng hồi phục, trong khi giá hiện tại đang thấp hơn giá vốn của bạn.</p>
+              ${list}${stopTxt}
+              <div class="help-tip"><b>Cách làm:</b> Nếu muốn hạ giá vốn, chỉ đặt lệnh <b>LO chờ ở mức giá sâu gợi ý</b> (không mua đuổi giá xanh) và giữ tổng tỷ trọng mã này trong giới hạn an toàn.</div>`
+          };
+        }
         const supP = dr && dr.p_sup_hold_5d != null ? Number(dr.p_sup_hold_5d) : null;
         const supSh = fc && fc.sup_hold_shift_near != null ? Number(fc.sup_hold_shift_near) : 0;
         let supNote = "";
