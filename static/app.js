@@ -3050,6 +3050,22 @@ function renderNews(data) {
           body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà tăng sẽ gặp lực bán mạnh trong 20 phiên tới (${sz.ceil_20d_min ? `<b>${fmtVnd(sz.ceil_20d_min)} – ${fmtVnd(sz.ceil_20d_max)}</b>` : "tính từ lịch sử"}).</p>
             <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
         };
+      case "fc-reach-close-split": {
+        const nr = fc && fc.next_day_reach;
+        const dn = nr && nr.close_down_pct != null ? Number(nr.close_down_pct).toFixed(1) : "--";
+        const fl = nr && nr.close_flat_pct != null ? Number(nr.close_flat_pct).toFixed(1) : "--";
+        const up = nr && nr.close_up_pct != null ? Number(nr.close_up_pct).toFixed(1) : "--";
+        return {
+          title: "🎯 Tỷ Lệ Đóng Cửa 3 Cửa: Đỏ • Vàng • Xanh",
+          body: `<p>Giá đóng cửa phiên tới luôn chia làm <b>3 kịch bản cộng đủ 100%</b> (không phải chỉ có 2 cửa tăng/giảm):</p>
+            <ul>
+              <li><b style="color:#f87171">Đóng cửa Đỏ (thấp hơn tham chiếu): ~${dn}%</b></li>
+              <li><b style="color:#facc15">Đứng giá Vàng (bằng đúng tham chiếu): ~${fl}%</b></li>
+              <li><b style="color:#4ade80">Đóng cửa Xanh (cao hơn tham chiếu): ~${up}%</b></li>
+            </ul>
+            <div class="help-tip"><b>Vì sao tỷ lệ Tăng 1p dưới 50% không có nghĩa là bên Đỏ áp đảo?</b> Vì cổ phiếu Việt Nam có khoảng <b>10%–15% số phiên đóng cửa đứng giá (màu vàng)</b>, nên khi cổ phiếu cân bằng 50/50 giữa tăng và giảm, cửa Xanh và cửa Đỏ thường mỗi bên chỉ quanh <b>42%–45%</b>.</div>`
+        };
+      }
       case "fc-reach-ref": {
         const nr = fc && fc.next_day_reach;
         const refPx = nr ? fmtVnd(nr.ref_price) : "giá tham chiếu";
@@ -3896,6 +3912,7 @@ function renderNextDayReachCard(nr, plain) {
       <span class="fc-reach-chip chip-core">Dễ chạm ≥50%: <b>${c50Txt}</b></span>
       <span class="fc-reach-chip chip-mode" data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;">${nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất"}: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b> <span class="help-dot" aria-hidden="true">?</span></span>
       <span class="fc-reach-chip">Đóng cửa dự kiến: <b>${plain(nr.close_median_price)}đ</b></span>
+      ${(nr.close_down_pct != null && nr.close_up_pct != null) ? `<span class="fc-reach-chip" data-help="fc-reach-close-split" tabindex="0" style="cursor:pointer;">Đóng cửa: <b style="color:#f87171">Đỏ ${nr.close_down_pct}%</b> • <b style="color:#facc15">Vàng ${nr.close_flat_pct ?? 0}%</b> • <b style="color:#4ade80">Xanh ${nr.close_up_pct}%</b> <span class="help-dot" aria-hidden="true">?</span></span>` : ""}
       <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%</b></span>
     </div>
     <div class="fc-reach-view-chart">
