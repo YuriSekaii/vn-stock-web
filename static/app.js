@@ -773,6 +773,13 @@ function renderStockDetail(data) {
           dirHtml = `<div class="fc-dir-row">${dPills.join("")}${llNote}</div>`;
         }
 
+        // Next-Session Price Reachability Horizon Graph (V25)
+        let reachHtml = "";
+        const nr = fc.next_day_reach || null;
+        if (nr && Array.isArray(nr.bars) && nr.bars.length >= 3) {
+          reachHtml = renderNextDayReachCard(nr, plain);
+        }
+
         // Underwater / Deep-Drop Recovery Exit Card (Pillar 3)
         let recHtml = "";
         const rx = fc.recovery_exit || null;
@@ -933,8 +940,11 @@ function renderStockDetail(data) {
             proHtml = `<div class="pro-desk-wrap">${alertsHtml ? `<div class="pro-alerts">${alertsHtml}</div>` : ""}${tiles.length ? `<div class="pro-grid">${tiles.join("")}</div>` : ""}${newsBoxHtml}</div>`;
           }
         }
-        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
-        fcEl.style.display = (pills.length || dirHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
+        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (pills.length || dirHtml || reachHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
+        if (reachHtml && nr) {
+          wireNextDayReachCard(fcEl, nr, plain);
+        }
       } else {
         fcEl.style.display = "none";
       }
@@ -3039,6 +3049,25 @@ function renderNews(data) {
           body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà tăng sẽ gặp lực bán mạnh trong 20 phiên tới (${sz.ceil_20d_min ? `<b>${fmtVnd(sz.ceil_20d_min)} – ${fmtVnd(sz.ceil_20d_max)}</b>` : "tính từ lịch sử"}).</p>
             <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
         };
+      case "fc-reach": {
+        const nr = fc && fc.next_day_reach;
+        const flrTxt = nr ? `<b>${fmtVnd(nr.floor_price)}</b> (${nr.floor_touch_pct}%)` : "giá sàn";
+        const clTxt = nr ? `<b>${fmtVnd(nr.ceiling_price)}</b> (${nr.ceil_touch_pct}%)` : "giá trần";
+        const c50Txt = nr ? `<b>${fmtVnd(nr.core50_low)} – ${fmtVnd(nr.core50_high)}</b>` : "vùng trung tâm";
+        const srcTxt = nr && nr.stgcn_fused
+          ? "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và sổ lệnh 3 mức nhiều phút gần nhất"
+          : "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và biến động toàn thị trường";
+        return {
+          title: "📊 Biểu Đồ Xác Suất Chạm Giá Phiên Tới",
+          body: `<p>Biểu đồ cho biết <b>khả năng (%) giá cổ phiếu có thể chạm tới từng mức giá</b> trong phiên giao dịch tiếp theo (từ giá sàn ${flrTxt} bên trái đến giá trần ${clTxt} bên phải), được tính bằng cách ${srcTxt}.</p>
+            <ul>
+              <li><b>Cột càng cao (≥50%):</b> vùng giá rất dễ chạm trong phiên (hiện tại là ${c50Txt}).</li>
+              <li><b>Rê chuột hoặc chạm vào từng cột:</b> xem ngay xác suất <b>chạm trong phiên</b>, xác suất <b>khớp lệnh Mua LO</b> (giá dưới tham chiếu), xác suất <b>khớp lệnh Bán LO</b> (giá trên tham chiếu) và khả năng giá đóng cửa quanh mức đó.</li>
+              <li><b>Màu sắc chuẩn bảng điện SSI:</b> <span style="color:var(--color-floor)">Xanh lơ = Sàn</span>, <span style="color:var(--color-down)">Đỏ = Giảm</span>, <span style="color:var(--color-ref)">Vàng = Tham chiếu</span>, <span style="color:var(--color-up)">Xanh lá = Tăng</span>, <span style="color:var(--color-ceiling)">Tím = Trần</span>.</li>
+            </ul>
+            <div class="help-tip"><b>Cách dùng đặt lệnh LO:</b> Nếu muốn dễ khớp trong phiên tới, bạn chọn mức giá có xác suất khớp LO từ <b>50%–75%</b>; nếu muốn bắt giá rẻ hơn hoặc bán giá cao hơn (chấp nhận có thể chưa khớp ngay), chọn vùng <b>25%–45%</b>.</div>`
+        };
+      }
       case "fc-day1": {
         const covPct = fc.next_day_cov_pct || 70;
         const clCovPct = fc.next_day_close_cov_pct || 85;
@@ -3675,3 +3704,233 @@ function renderMarketChart(sym) {
     Plotly.react("plotly-market-chart", traces, layout, { responsive: true, displayModeBar: false, locale: "vi" });
   }
 }
+
+// =========================================================================
+// V25 Interactive Horizontal Price-Reachability Horizon Graph
+// =========================================================================
+const _REACH_ZONE_COLORS = {
+  floor: "#06b6d4",
+  down: "#ef4444",
+  ref: "#eab308",
+  up: "#22c55e",
+  ceil: "#d946ef",
+};
+
+function _fmtReachInspHtml(bar, refPrice, plain) {
+  const zCls = `z-${bar.zone || "ref"}`;
+  const sign = bar.pct_vs_ref > 0 ? "+" : "";
+  const pctStr = `${sign}${Number(bar.pct_vs_ref || 0).toFixed(1)}%`;
+  const loLbl = bar.price < refPrice
+    ? `<span>Khớp lệnh <b>Mua LO</b>: <b style="color:#4ade80">${bar.buy_fill_pct}%</b></span>`
+    : (bar.price > refPrice
+      ? `<span>Khớp lệnh <b>Bán LO</b>: <b style="color:#f0abfc">${bar.sell_fill_pct}%</b></span>`
+      : `<span>Mua LO: <b>${bar.buy_fill_pct}%</b> • Bán LO: <b>${bar.sell_fill_pct}%</b></span>`);
+  return `
+    <span class="fc-reach-insp-px ${zCls}">${plain(bar.price)}đ <small>(${pctStr})</small></span>
+    <span class="fc-reach-insp-main">Chạm trong phiên: ${bar.touch_pct}%</span>
+    ${loLbl}
+    <span>Đóng cửa quanh mức này: <b>${bar.close_prob_pct}%</b></span>
+  `;
+}
+
+function renderNextDayReachCard(nr, plain) {
+  const bars = nr.bars || [];
+  if (!bars.length) return "";
+  const tone = nr.skew_tone === "up" ? "tone-up" : (nr.skew_tone === "down" ? "tone-down" : "tone-neutral");
+
+  // SVG coordinate geometry (responsive viewBox)
+  const W = 760, H = 196;
+  const padL = 38, padR = 16, padT = 24, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const n = bars.length;
+  const stepX = plotW / n;
+  const barW = Math.max(8, Math.min(26, stepX * 0.68));
+  const yOf = (pct) => padT + plotH * (1 - Math.max(0, Math.min(100, Number(pct || 0))) / 100);
+  const cxOf = (i) => padL + (i + 0.5) * stepX;
+
+  // Find ref bar index and mode bar index
+  let refIdx = 0, refBest = Infinity, modeIdx = 0, modeBest = -1;
+  bars.forEach((b, i) => {
+    const d = Math.abs(b.price - nr.ref_price);
+    if (d < refBest) { refBest = d; refIdx = i; }
+    if (b.touch_pct > modeBest) { modeBest = b.touch_pct; modeIdx = i; }
+  });
+  const refX = cxOf(refIdx);
+
+  // Horizontal probability gridlines & subtle horizon tier bands (25%, 50%, 75%)
+  const gridSvg = [25, 50, 75, 100].map(g => {
+    const y = yOf(g).toFixed(1);
+    const dash = g === 50 ? 'stroke-dasharray="4,3" stroke="rgba(148,163,184,0.34)"' : 'stroke-dasharray="2,4" stroke="rgba(148,163,184,0.16)"';
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" ${dash} stroke-width="1"/>
+      <text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10.5" font-weight="600">${g}%</text>`;
+  }).join("");
+
+  // Smooth horizon area polygon + top curve polyline (split at refX for downside red/cyan vs upside green/magenta)
+  const ptsAll = bars.map((b, i) => `${cxOf(i).toFixed(1)},${yOf(b.touch_pct).toFixed(1)}`);
+  const baseY = yOf(0).toFixed(1);
+  const dnPts = bars.slice(0, refIdx + 1).map((b, i) => `${cxOf(i).toFixed(1)},${yOf(b.touch_pct).toFixed(1)}`);
+  const upPts = bars.slice(refIdx).map((b, k) => `${cxOf(refIdx + k).toFixed(1)},${yOf(b.touch_pct).toFixed(1)}`);
+  const dnArea = dnPts.length >= 2
+    ? `<polygon points="${cxOf(0).toFixed(1)},${baseY} ${dnPts.join(" ")} ${refX.toFixed(1)},${baseY}" fill="url(#reachGradDn)" opacity="0.55"/>`
+    : "";
+  const upArea = upPts.length >= 2
+    ? `<polygon points="${refX.toFixed(1)},${baseY} ${upPts.join(" ")} ${cxOf(n - 1).toFixed(1)},${baseY}" fill="url(#reachGradUp)" opacity="0.55"/>`
+    : "";
+  const curveLine = `<polyline points="${ptsAll.join(" ")}" fill="none" stroke="rgba(226,232,240,0.68)" stroke-width="1.6" stroke-linejoin="round"/>`;
+
+  // Discrete interactive horizon columns
+  const labelStride = Math.max(1, Math.ceil(n / 7));
+  const barsSvg = bars.map((b, i) => {
+    const cx = cxOf(i);
+    const x = cx - barW / 2;
+    const y = yOf(b.touch_pct);
+    const h = Math.max(2, yOf(0) - y);
+    const col = _REACH_ZONE_COLORS[b.zone] || "#60a5fa";
+    const op = b.touch_pct >= 75 ? 0.96 : (b.touch_pct >= 50 ? 0.84 : (b.touch_pct >= 25 ? 0.64 : 0.42));
+    const showTopPct = (i === 0 || i === n - 1 || i === modeIdx || i === refIdx || (i % Math.max(2, Math.floor(n / 6)) === 0 && Math.abs(i - modeIdx) > 1 && Math.abs(i - refIdx) > 1));
+    const topLbl = showTopPct
+      ? `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 5).toFixed(1)}" text-anchor="middle" fill="${i === modeIdx ? "#facc15" : "#cbd5e1"}" font-size="${i === modeIdx ? "11" : "10"}" font-weight="${i === modeIdx ? "800" : "700"}">${Math.round(b.touch_pct)}%</text>`
+      : "";
+    const showTick = (i === 0 || i === n - 1 || i === refIdx || (i % labelStride === 0 && Math.abs(i - refIdx) > 1 && i < n - 1));
+    const xLbl = showTick
+      ? `<text x="${cx.toFixed(1)}" y="${(H - 12).toFixed(1)}" text-anchor="middle" fill="${b.zone === "floor" ? "#06b6d4" : (b.zone === "ceil" ? "#d946ef" : (b.zone === "ref" ? "#facc15" : "#94a3b8"))}" font-size="10.5" font-weight="${(i === 0 || i === n - 1 || i === refIdx) ? "800" : "600"}">${plain(b.price)}</text>`
+      : "";
+    const activeCls = i === modeIdx ? " is-active" : "";
+    return `<g class="fc-reach-bar-hit${activeCls}" data-reach-idx="${i}">
+      <rect x="${(cx - stepX / 2).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent"/>
+      <rect class="fc-reach-bar-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="${op}"/>
+      ${topLbl}${xLbl}
+    </g>`;
+  }).join("");
+
+  // Reference vertical marker + Order LO vertical pins
+  const refLineSvg = `<line x1="${refX.toFixed(1)}" y1="${padT}" x2="${refX.toFixed(1)}" y2="${baseY}" stroke="#eab308" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.85"/>`;
+
+  const markers = nr.order_markers || [];
+  const mkPinsSvg = markers.map(m => {
+    // Interpolate X position cleanly between bars
+    let mx = refX;
+    for (let i = 0; i < n - 1; i++) {
+      if (m.price >= bars[i].price && m.price <= bars[i + 1].price) {
+        const frac = (m.price - bars[i].price) / Math.max(bars[i + 1].price - bars[i].price, 1e-6);
+        mx = cxOf(i) + frac * stepX;
+        break;
+      }
+    }
+    const mc = m.kind === "buy" ? "#4ade80" : "#f0abfc";
+    return `<g>
+      <line x1="${mx.toFixed(1)}" y1="${padT}" x2="${mx.toFixed(1)}" y2="${baseY}" stroke="${mc}" stroke-width="1.4" stroke-dasharray="2,2" opacity="0.9"/>
+      <circle cx="${mx.toFixed(1)}" cy="${(padT + 4).toFixed(1)}" r="3.5" fill="${mc}"/>
+    </g>`;
+  }).join("");
+
+  const markerChipsHtml = markers.length
+    ? `<div class="fc-reach-markers">${markers.map(m => {
+        const cls = m.kind === "buy" ? "mk-buy" : "mk-sell";
+        const verb = m.kind === "buy" ? "khớp Mua LO" : "khớp Bán LO";
+        return `<span class="fc-reach-mk ${cls}">${escapeHtml(m.label)}: <b>${plain(m.price)}đ</b> (~${m.fill_pct}% ${verb} phiên tới)</span>`;
+      }).join("")}</div>`
+    : "";
+
+  // Horizontal bar table view (alternative clean ladder view)
+  const tableRowsHtml = bars.slice().reverse().map(b => {
+    const col = _REACH_ZONE_COLORS[b.zone] || "#60a5fa";
+    const sign = b.pct_vs_ref > 0 ? "+" : "";
+    const isRef = b.zone === "ref" ? " is-ref" : "";
+    return `<div class="fc-reach-row${isRef}">
+      <span class="fc-reach-row-px" style="color:${col}">${plain(b.price)}</span>
+      <span class="fc-reach-row-pct">${sign}${Number(b.pct_vs_ref || 0).toFixed(1)}%</span>
+      <div class="fc-reach-row-track"><div class="fc-reach-row-fill" style="width:${Math.min(100, b.touch_pct)}%;background:${col}"></div></div>
+      <span class="fc-reach-row-val">${b.touch_pct}%</span>
+    </div>`;
+  }).join("");
+
+  const c50Txt = nr.core50_low === nr.core50_high
+    ? `${plain(nr.core50_low)}đ`
+    : `${plain(nr.core50_low)} – ${plain(nr.core50_high)}đ`;
+  const srcNote = nr.stgcn_fused
+    ? "Kết hợp lịch sử khớp lệnh, dòng tiền, thanh khoản & sổ lệnh 3 mức nhiều phút gần nhất"
+    : "Kết hợp lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền & thanh khoản thị trường";
+
+  return `<div class="fc-reach-box ${tone}" data-reach-root="1">
+    <div class="fc-reach-head">
+      <div class="fc-reach-title-wrap">
+        <span data-help="fc-reach" tabindex="0" style="cursor:pointer;">📊 XÁC SUẤT CHẠM GIÁ PHIÊN TỚI <span class="help-dot" aria-hidden="true">?</span></span>
+        <span class="fc-reach-skew ${tone}">${escapeHtml(nr.skew_vi || "")}</span>
+      </div>
+      <div class="fc-reach-tabs">
+        <button type="button" class="fc-reach-tab active" data-reach-mode="chart">Biểu đồ ngang</button>
+        <button type="button" class="fc-reach-tab" data-reach-mode="table">Bảng mức giá</button>
+      </div>
+    </div>
+    <div class="fc-reach-stats">
+      <span class="fc-reach-chip chip-flr">Sàn (${plain(nr.floor_price)}): <b>${nr.floor_touch_pct}%</b></span>
+      <span class="fc-reach-chip chip-core">Dễ chạm ≥50%: <b>${c50Txt}</b></span>
+      <span class="fc-reach-chip chip-mode">Đỉnh xác suất: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b></span>
+      <span class="fc-reach-chip">Đóng cửa dự kiến: <b>${plain(nr.close_median_price)}đ</b></span>
+      <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%</b></span>
+    </div>
+    <div class="fc-reach-view-chart">
+      <div class="fc-reach-svg-wrap">
+        <svg class="fc-reach-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ xác suất chạm giá phiên tới">
+          <defs>
+            <linearGradient id="reachGradDn" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#ef4444" stop-opacity="0.42"/>
+              <stop offset="65%" stop-color="#06b6d4" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.02"/>
+            </linearGradient>
+            <linearGradient id="reachGradUp" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#22c55e" stop-opacity="0.42"/>
+              <stop offset="65%" stop-color="#d946ef" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="#d946ef" stop-opacity="0.02"/>
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          ${dnArea}${upArea}${curveLine}
+          ${refLineSvg}
+          ${barsSvg}
+          ${mkPinsSvg}
+        </svg>
+      </div>
+      <div class="fc-reach-inspector" data-reach-insp="1">${_fmtReachInspHtml(bars[modeIdx], nr.ref_price, plain)}</div>
+    </div>
+    <div class="fc-reach-view-table" style="display:none;">
+      <div class="fc-reach-table">${tableRowsHtml}</div>
+    </div>
+    ${markerChipsHtml}
+    <div class="fc-reach-foot">
+      <span>💡 Rê chuột hoặc chạm vào từng cột để xem xác suất khớp lệnh Mua/Bán LO tại mức giá đó.</span>
+      <span>${escapeHtml(srcNote)}</span>
+    </div>
+  </div>`;
+}
+
+function wireNextDayReachCard(rootEl, nr, plain) {
+  const box = rootEl.querySelector('[data-reach-root="1"]');
+  if (!box || !nr || !Array.isArray(nr.bars)) return;
+  const insp = box.querySelector('[data-reach-insp="1"]');
+  const hits = Array.from(box.querySelectorAll(".fc-reach-bar-hit"));
+  const setActive = (idx) => {
+    const bar = nr.bars[idx];
+    if (!bar) return;
+    hits.forEach(el => el.classList.toggle("is-active", Number(el.dataset.reachIdx) === idx));
+    if (insp) insp.innerHTML = _fmtReachInspHtml(bar, nr.ref_price, plain);
+  };
+  hits.forEach(el => {
+    const idx = Number(el.dataset.reachIdx);
+    el.addEventListener("mouseenter", () => setActive(idx));
+    el.addEventListener("click", () => setActive(idx));
+  });
+  const chartView = box.querySelector(".fc-reach-view-chart");
+  const tableView = box.querySelector(".fc-reach-view-table");
+  box.querySelectorAll(".fc-reach-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.reachMode;
+      box.querySelectorAll(".fc-reach-tab").forEach(b => b.classList.toggle("active", b === btn));
+      if (chartView) chartView.style.display = mode === "chart" ? "" : "none";
+      if (tableView) tableView.style.display = mode === "table" ? "" : "none";
+    });
+  });
+}
+

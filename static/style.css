@@ -2649,3 +2649,206 @@ body {
   .pro-reader-shell { grid-template-columns: 1fr; }
 }
 
+/* ================= V25 Next-Session Price Reachability Horizon Graph ================= */
+.fc-reach-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(16, 22, 34, 0.96));
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  border-left: 4px solid #3b82f6;
+}
+.fc-reach-box.tone-up { border-left-color: #22c55e; border-color: rgba(34, 197, 94, 0.32); }
+.fc-reach-box.tone-down { border-left-color: #ef4444; border-color: rgba(239, 68, 68, 0.34); }
+.fc-reach-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.fc-reach-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+.fc-reach-skew {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.fc-reach-skew.tone-up { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.38); }
+.fc-reach-skew.tone-down { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.38); }
+.fc-reach-skew.tone-neutral { background: rgba(234, 179, 8, 0.15); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.35); }
+.fc-reach-tabs {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.fc-reach-tab {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.fc-reach-tab.active {
+  background: rgba(59, 130, 246, 0.28);
+  color: #f8fafc;
+}
+.fc-reach-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.fc-reach-chip {
+  font-size: 12.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  color: var(--text-secondary);
+}
+.fc-reach-chip b { color: var(--text-primary); }
+.fc-reach-chip.chip-flr { border-color: rgba(6, 182, 212, 0.40); }
+.fc-reach-chip.chip-flr b { color: var(--color-floor); }
+.fc-reach-chip.chip-cl { border-color: rgba(217, 70, 239, 0.40); }
+.fc-reach-chip.chip-cl b { color: var(--color-ceiling); }
+.fc-reach-chip.chip-core { border-color: rgba(96, 165, 250, 0.42); }
+.fc-reach-chip.chip-core b { color: #93c5fd; }
+.fc-reach-chip.chip-mode b { color: #facc15; }
+.fc-reach-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: rgba(10, 13, 20, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  padding: 6px 4px 2px;
+}
+.fc-reach-svg {
+  display: block;
+  width: 100%;
+  min-width: 440px;
+  height: auto;
+  user-select: none;
+}
+.fc-reach-bar-hit {
+  cursor: pointer;
+}
+.fc-reach-bar-rect {
+  transition: opacity 0.12s, filter 0.12s;
+}
+.fc-reach-bar-hit.is-active .fc-reach-bar-rect {
+  filter: brightness(1.28);
+  stroke: #f8fafc;
+  stroke-width: 1.5;
+}
+.fc-reach-inspector {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.fc-reach-inspector b { color: var(--text-primary); }
+.fc-reach-insp-px { font-size: 14px; font-weight: 800; }
+.fc-reach-insp-px.z-floor { color: var(--color-floor); }
+.fc-reach-insp-px.z-down { color: var(--color-down); }
+.fc-reach-insp-px.z-ref { color: var(--color-ref); }
+.fc-reach-insp-px.z-up { color: var(--color-up); }
+.fc-reach-insp-px.z-ceil { color: var(--color-ceiling); }
+.fc-reach-insp-main {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.22);
+  color: #e0f2fe;
+  font-weight: 700;
+}
+.fc-reach-markers {
+  margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fc-reach-mk {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.fc-reach-mk.mk-buy {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.40);
+}
+.fc-reach-mk.mk-sell {
+  background: rgba(217, 70, 239, 0.14);
+  color: #f0abfc;
+  border: 1px solid rgba(217, 70, 239, 0.40);
+}
+.fc-reach-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 5px 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(10, 13, 20, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.fc-reach-row {
+  display: grid;
+  grid-template-columns: 64px 48px 1fr 48px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  padding: 3px 4px;
+  border-radius: 5px;
+}
+.fc-reach-row.is-ref {
+  background: rgba(234, 179, 8, 0.12);
+}
+.fc-reach-row-px { font-weight: 800; text-align: right; }
+.fc-reach-row-pct { color: var(--text-muted); font-size: 11.5px; text-align: right; }
+.fc-reach-row-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  overflow: hidden;
+  position: relative;
+}
+.fc-reach-row-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.fc-reach-row-val { font-weight: 800; text-align: right; color: var(--text-primary); }
+.fc-reach-foot {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+
