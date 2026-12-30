@@ -2916,9 +2916,10 @@ function renderNews(data) {
       case "card-score": {
         const scoreLbl = adv.score_label_vi ? `<b>${escapeHtml(adv.score_label_vi)}</b>` : `<b>${adv.action_conviction_score ?? 85}%</b>`;
         return {
-          title: "🎯 Điểm Mô Hình (Xếp hạng tab Gợi Ý Mã Nên Mua)",
+          title: "🎯 Điểm Mô Hình (Xếp hạng Mua Gom Giảm Sâu)",
           body: `<p>Hiện tại: ${scoreLbl}.</p>
             <p>Đây là điểm xếp hạng từ tab <b>🏆 Gợi Ý Mã Nên Mua</b>, đo <b>cơ hội bật hồi khi bạn đặt lệnh mua LO chờ ở vùng giá sâu</b> (thấp hơn giá hiện tại) và giúp so sánh mức ưu tiên giữa các mã.</p>
+            <p><b>Vì sao mã vừa tăng mạnh có thể xếp hạng thấp?</b> Danh sách này ưu tiên các mã đã điều chỉnh đủ sâu để kê lệnh chờ mua giá tốt; cổ phiếu vừa tăng bật mạnh thường xếp hạng thấp hơn ở bảng mua gom để tránh mua đuổi hoặc bắt phải nhịp gãy.</p>
             <div class="help-tip"><b>Lưu ý:</b> Điểm mô hình cao <b>không phải là gợi ý mua đuổi giá hiện tại hay khẳng định cổ phiếu an toàn tuyệt đối</b> — bạn luôn cần xem kèm hành động khuyến nghị, tình trạng sổ lệnh (kẹt sàn hay bình thường), sức khỏe tài chính và các xác suất rủi ro bên dưới.</div>`
         };
       }
@@ -3057,10 +3058,14 @@ function renderNews(data) {
         const srcTxt = nr && nr.stgcn_fused
           ? "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và sổ lệnh 3 mức nhiều phút gần nhất"
           : "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và biến động toàn thị trường";
+        const refTxt = nr ? `<b>${fmtVnd(nr.ref_price)}</b> (${nr.ref_touch_pct}%)` : "giá tham chiếu";
+        const gapUpTxt = (nr && nr.gap_up_away_pct !== undefined) ? `${nr.gap_up_away_pct}%` : "một phần";
+        const gapDnTxt = (nr && nr.gap_dn_away_pct !== undefined) ? `${nr.gap_dn_away_pct}%` : "một phần";
         return {
           title: "📊 Biểu Đồ Xác Suất Chạm Giá Phiên Tới",
           body: `<p>Biểu đồ cho biết <b>khả năng (%) giá cổ phiếu có thể chạm tới từng mức giá</b> trong phiên giao dịch tiếp theo (từ giá sàn ${flrTxt} bên trái đến giá trần ${clTxt} bên phải), được tính bằng cách ${srcTxt}.</p>
             <ul>
+              <li><b>Vì sao mốc tham chiếu màu vàng (${refTxt}) nhỏ hơn 100%?</b> Đó là giá đóng cửa hôm nay, nhưng <b>sáng mai mở cửa phiên ATO</b> cổ phiếu có thể nhảy gáp mở thẳng lên trên (<b>~${gapUpTxt}</b> không quay lại) hoặc rơi thẳng xuống dưới (<b>~${gapDnTxt}</b> không quay lại) nên không phải phiên nào cũng giao dịch lại đúng mức tham chiếu.</li>
               <li><b>Cột càng cao (≥50%):</b> vùng giá rất dễ chạm trong phiên (hiện tại là ${c50Txt}).</li>
               <li><b>Rê chuột hoặc chạm vào từng cột:</b> xem ngay xác suất <b>chạm trong phiên</b>, xác suất <b>khớp lệnh Mua LO</b> (giá dưới tham chiếu), xác suất <b>khớp lệnh Bán LO</b> (giá trên tham chiếu) và khả năng giá đóng cửa quanh mức đó.</li>
               <li><b>Màu sắc chuẩn bảng điện SSI:</b> <span style="color:var(--color-floor)">Xanh lơ = Sàn</span>, <span style="color:var(--color-down)">Đỏ = Giảm</span>, <span style="color:var(--color-ref)">Vàng = Tham chiếu</span>, <span style="color:var(--color-up)">Xanh lá = Tăng</span>, <span style="color:var(--color-ceiling)">Tím = Trần</span>.</li>
@@ -3724,10 +3729,11 @@ function _fmtReachInspHtml(bar, refPrice, plain) {
     ? `<span>Khớp lệnh <b>Mua LO</b>: <b style="color:#4ade80">${bar.buy_fill_pct}%</b></span>`
     : (bar.price > refPrice
       ? `<span>Khớp lệnh <b>Bán LO</b>: <b style="color:#f0abfc">${bar.sell_fill_pct}%</b></span>`
-      : `<span>Mua LO: <b>${bar.buy_fill_pct}%</b> • Bán LO: <b>${bar.sell_fill_pct}%</b></span>`);
+      : `<span>Mở gáp vượt lên luôn: <b style="color:#4ade80">${Math.max(0, 100 - Number(bar.buy_fill_pct || 0)).toFixed(1)}%</b> • Mở gáp rơi dưới luôn: <b style="color:#f87171">${Math.max(0, 100 - Number(bar.sell_fill_pct || 0)).toFixed(1)}%</b></span>`);
+  const touchLbl = bar.zone === "ref" ? "Phiên mai chạm lại tham chiếu" : "Chạm trong phiên";
   return `
     <span class="fc-reach-insp-px ${zCls}">${plain(bar.price)}đ <small>(${pctStr})</small></span>
-    <span class="fc-reach-insp-main">Chạm trong phiên: ${bar.touch_pct}%</span>
+    <span class="fc-reach-insp-main">${touchLbl}: ${bar.touch_pct}%</span>
     ${loLbl}
     <span>Đóng cửa quanh mức này: <b>${bar.close_prob_pct}%</b></span>
   `;
@@ -3867,7 +3873,7 @@ function renderNextDayReachCard(nr, plain) {
     <div class="fc-reach-stats">
       <span class="fc-reach-chip chip-flr">Sàn (${plain(nr.floor_price)}): <b>${nr.floor_touch_pct}%</b></span>
       <span class="fc-reach-chip chip-core">Dễ chạm ≥50%: <b>${c50Txt}</b></span>
-      <span class="fc-reach-chip chip-mode">Đỉnh xác suất: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b></span>
+      <span class="fc-reach-chip chip-mode">${nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất"}: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b></span>
       <span class="fc-reach-chip">Đóng cửa dự kiến: <b>${plain(nr.close_median_price)}đ</b></span>
       <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%</b></span>
     </div>
