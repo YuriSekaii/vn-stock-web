@@ -884,21 +884,38 @@ function renderStockDetail(data) {
           const tiles = [];
           const f = pd.fundamentals;
           if (f) {
-            const fMetrics = [];
-            if (f.roe_pct != null) fMetrics.push(`Sinh lời vốn: <b>${f.roe_pct}%</b>`);
-            if (f.q_np_growth_pct != null) fMetrics.push(`LN quý: <b>${f.q_np_growth_pct >= 0 ? "+" : ""}${f.q_np_growth_pct}%</b>`);
-            if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
-            if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
-            const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
             const qRaw = String(f.latest_quarter || "").trim();
             const qMatch = qRaw.match(/^(\d{4})-Q([1-4])$/i);
             const qVi = f.latest_quarter_vi || (qMatch ? `quý ${qMatch[2]}/${qMatch[1]}` : qRaw);
-            const staleBadge = (f.is_stale && qVi)
+            const qShort = f.latest_quarter_short || (qMatch ? `Q${qMatch[2]}/${qMatch[1]}` : qRaw);
+            const fMetrics = [];
+            if (f.roe_pct != null) fMetrics.push(`Sinh lời vốn: <b>${f.roe_pct}%</b>`);
+            if (f.q_loss && f.q_profit_bn != null) {
+              const qLbl = qShort ? `LN ${escapeHtml(qShort)}` : "LN quý";
+              fMetrics.push(`${qLbl}: <b>Lỗ ${Math.abs(Number(f.q_profit_bn)).toLocaleString("vi-VN")} tỷ</b>`);
+            } else if (f.q_np_growth_pct != null) {
+              const qLbl = qShort ? `LN ${escapeHtml(qShort)}` : "LN quý";
+              fMetrics.push(`${qLbl}: <b>${f.q_np_growth_pct >= 0 ? "+" : ""}${f.q_np_growth_pct}%</b>`);
+            }
+            if (f.pe != null) fMetrics.push(`P/E: <b>${f.pe}</b>`);
+            if (f.pb != null) fMetrics.push(`P/B: <b>${f.pb}</b>`);
+            const fTone = f.tone === "danger" ? "pro-tone-down" : (f.tone === "strong" || f.tone === "good" ? "pro-tone-up" : "pro-tone-neutral");
+            const periodBadge = f.is_stale && qVi
               ? ` <span class="pro-stale-tag" title="Dữ liệu báo cáo tài chính gần nhất">🕒 ${escapeHtml(qVi)}</span>`
+              : (qShort ? ` <span class="pro-fresh-tag" title="Cập nhật báo cáo tài chính mới nhất">📅 ${escapeHtml(qShort)}</span>` : "");
+            const rqList = Array.isArray(f.recent_quarters) ? f.recent_quarters : [];
+            const rqHtml = rqList.length >= 2
+              ? `<div class="pro-q-strip"><span class="pro-q-lbl">LN 4 quý gần nhất:</span> ${rqList.map(q => {
+                  const v = Number(q.profit_bn);
+                  const cls = v < 0 ? "q-neg" : "q-pos";
+                  const sign = v > 0 ? "+" : "";
+                  return `<span class="pro-q-chip ${cls}">${escapeHtml(q.label || "")}: <b>${sign}${v.toLocaleString("vi-VN")} tỷ</b></span>`;
+                }).join(" ")}</div>`
               : "";
             tiles.push(`<div class="pro-tile pro-tile-clickable ${fTone}" data-help="pro-fund" data-expand-box="1" tabindex="0">
-              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)})${staleBadge} <span class="help-dot" aria-hidden="true">?</span></div>
+              <div class="pro-tile-head">🏛️ Sức Khỏe Tài Chính: <b>${f.quality_score}/100</b> (${escapeHtml(f.grade_vi)})${periodBadge} <span class="help-dot" aria-hidden="true">?</span></div>
               ${fMetrics.length ? `<div class="pro-tile-metrics">${fMetrics.join(" • ")}</div>` : ""}
+              ${rqHtml}
               <div class="pro-tile-desc">${escapeHtml(f.summary_vi || "")}</div>
             </div>`);
           }
@@ -3249,8 +3266,8 @@ function renderNews(data) {
           title: "🏛️ Sức Khỏe Tài Chính (Giải thích từng chỉ số)",
           body: `<p>Chấm điểm từ <b>0 đến 100</b> dựa trên báo cáo tài chính công bố gần nhất (dưới 40 là yếu / dễ dính bẫy giá rẻ; 40–69 là trung bình; từ 70 trở lên là tài chính khỏe).</p>
             <ul>
-              <li><b>Sinh lời vốn (ROE):</b> Doanh nghiệp kiếm được bao nhiêu đồng lãi trên 100đ vốn chủ sở hữu. Trên <b>15%</b> là hiệu quả tốt; dưới 5% là yếu.</li>
-              <li><b>LN quý (Tăng trưởng lợi nhuận quý):</b> Lợi nhuận quý gần nhất tăng hay giảm bao nhiêu % so với cùng kỳ năm ngoái. Số dương lớn là làm ăn đang lên; âm sâu (như -50% đến -100%) là lợi nhuận quý vừa rồi sụt mạnh, cần thận trọng.</li>
+              <li><b>Sinh lời vốn (ROE 4 quý):</b> Doanh nghiệp kiếm được bao nhiêu đồng lãi trong 4 quý gần nhất trên 100đ vốn chủ sở hữu (công ty mẹ). Trên <b>15%</b> là hiệu quả tốt; dưới 5% là yếu.</li>
+              <li><b>LN quý gần nhất &amp; 4 quý gần nhất:</b> Tăng/giảm lợi nhuận sau thuế của quý mới nhất so với cùng kỳ năm ngoái, kèm dãy lợi nhuận 4 quý gần nhất (đơn vị tỷ đồng) để bạn thấy rõ xu hướng thật, tránh bị nhiễu bởi một quý đột biến cũ.</li>
               <li><b>P/E (Giá / Lợi nhuận):</b> Mất khoảng bao nhiêu năm lợi nhuận hiện tại để hoàn vốn. Quanh <b>8–18</b> là hợp lý; quá cao (&gt;30–100) thường do lợi nhuận gần đây tụt mạnh nên giá đang đắt so với lợi nhuận; số âm là đang lỗ.</li>
               <li><b>P/B (Giá / Giá trị sổ sách):</b> Giá cổ phiếu so với tài sản ròng trên sổ sách. Dưới <b>1.0</b> là rẻ hơn sổ sách; <b>1.0–2.5</b> là hợp lý; trên 4 là đắt.</li>
             </ul>
