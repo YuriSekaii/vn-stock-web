@@ -1702,8 +1702,14 @@ function renderPortfolioPlan(data) {
   }
 
   tiersEl.innerHTML = (data.tiers || []).filter(t => t.count > 0).map(tier => {
-    const rowsHtml = tier.items.map(it => {
+    const isHoldTier = tier.id === "HOLD_BOUNCE";
+    const rowsHtml = tier.items.map((it, idx) => {
       const pCls = it.pnl_pct >= 0 ? "color-up" : "color-down";
+      const prRank = it.priority_rank || (idx + 1);
+      const prCls = isHoldTier ? "pf-prio-hold" : (prRank <= 2 ? "pf-prio-top" : "pf-prio-mid");
+      const prLbl = isHoldTier ? `Giữ #${prRank}` : `Bán #${prRank}`;
+      const prTagHtml = it.priority_tag_vi
+        ? `<div class="pf-prio-tag">${escapeHtml(it.priority_tag_vi)}</div>` : "";
       const stepsHtml = (it.lo_steps || []).map(s => `<div class="pf-step">• ${escapeHtml(s)}</div>`).join("");
       const stopHtml = it.hard_stop_price
         ? `<div class="pf-stop-chip">🛡️ Cắt dứt khoát nếu đóng cửa &lt; <b>${fmtM(it.hard_stop_price)}</b></div>` : "";
@@ -1734,8 +1740,10 @@ function renderPortfolioPlan(data) {
       return `
         <tr>
           <td>
+            <div class="pf-prio-row"><span class="pf-prio-badge ${prCls}">${prLbl}</span></div>
             <button class="focus-ticker pf-open-stock" data-pf-ticker="${escapeHtml(it.ticker)}">${escapeHtml(it.ticker)} →</button>
             <div class="pf-cell-sub">${escapeHtml(it.exchange)} • ${it.weight_pct}% DM</div>
+            ${prTagHtml}
             <button class="pf-edit-btn" data-pf-edit="${escapeHtml(it.ticker)}">💼 Sửa vốn</button>
           </td>
           <td>
