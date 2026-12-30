@@ -3050,6 +3050,24 @@ function renderNews(data) {
           body: `<p>Đây là vùng giá mà <b>60% khả năng</b> đà tăng sẽ gặp lực bán mạnh trong 20 phiên tới (${sz.ceil_20d_min ? `<b>${fmtVnd(sz.ceil_20d_min)} – ${fmtVnd(sz.ceil_20d_max)}</b>` : "tính từ lịch sử"}).</p>
             <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
         };
+      case "fc-reach-ref": {
+        const nr = fc && fc.next_day_reach;
+        const refPx = nr ? fmtVnd(nr.ref_price) : "giá tham chiếu";
+        const refTouch = nr && nr.ref_touch_pct != null ? Number(nr.ref_touch_pct).toFixed(1) : "--";
+        const gapUp = nr && nr.gap_up_away_pct != null ? Number(nr.gap_up_away_pct).toFixed(1) : "--";
+        const gapDn = nr && nr.gap_dn_away_pct != null ? Number(nr.gap_dn_away_pct).toFixed(1) : "--";
+        return {
+          title: `🟡 Vì Sao Cột Vàng (${refPx}) Nhỏ Hơn 100%?`,
+          body: `<p><b>${refPx}</b> là <b>giá đóng cửa của phiên hôm nay</b> (giá tham chiếu cho phiên tới), không phải mức giá chắc chắn sẽ khớp lại ngày mai.</p>
+            <p>Con số <b>${refTouch}%</b> trên cột vàng là <b>khả năng giá cổ phiếu chạm lại đúng mức ${refPx} trong phiên tới</b>. Phần còn lại xảy ra khi sáng mai mở cửa (phiên ATO), cổ phiếu nhảy hẳn lên trên hoặc rơi hẳn xuống dưới và đi luôn cả ngày không quay lại:</p>
+            <ul>
+              <li><b style="color:#facc15">Chạm lại tham chiếu (${refPx}): ~${refTouch}%</b> — trong phiên có lúc giao dịch qua đúng mức đóng cửa hôm nay.</li>
+              <li><b style="color:#4ade80">Mở gáp vượt hẳn lên trên: ~${gapUp}%</b> — sáng mai mở cửa giá xanh cao hơn ${refPx} và giữ trên mức này suốt phiên.</li>
+              <li><b style="color:#f87171">Mở gáp rơi hẳn xuống dưới: ~${gapDn}%</b> — sáng mai mở cửa giá đỏ thấp hơn ${refPx} và nằm dưới mức này suốt phiên.</li>
+            </ul>
+            <div class="help-tip"><b>Cộng đủ 3 kịch bản:</b> ${refTouch}% + ${gapUp}% + ${gapDn}% = <b>100%</b>. Mã dao động càng mạnh thì sáng hôm sau càng dễ nhảy gáp nên cột vàng thấp hơn (~60%–80%); mã đi êm, ít nhảy gáp thì cột vàng cao hơn (~85%–95%).</div>`
+        };
+      }
       case "fc-reach": {
         const nr = fc && fc.next_day_reach;
         const flrTxt = nr ? `<b>${fmtVnd(nr.floor_price)}</b> (${nr.floor_touch_pct}%)` : "giá sàn";
@@ -3803,7 +3821,9 @@ function renderNextDayReachCard(nr, plain) {
       ? `<text x="${cx.toFixed(1)}" y="${(H - 12).toFixed(1)}" text-anchor="middle" fill="${b.zone === "floor" ? "#06b6d4" : (b.zone === "ceil" ? "#d946ef" : (b.zone === "ref" ? "#facc15" : "#94a3b8"))}" font-size="10.5" font-weight="${(i === 0 || i === n - 1 || i === refIdx) ? "800" : "600"}">${plain(b.price)}</text>`
       : "";
     const activeCls = i === modeIdx ? " is-active" : "";
-    return `<g class="fc-reach-bar-hit${activeCls}" data-reach-idx="${i}">
+    const isRefBar = (i === refIdx || b.zone === "ref");
+    const refHelpAttr = isRefBar ? ' data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;"' : "";
+    return `<g class="fc-reach-bar-hit${activeCls}" data-reach-idx="${i}"${refHelpAttr}>
       <rect x="${(cx - stepX / 2).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent"/>
       <rect class="fc-reach-bar-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="${op}"/>
       ${topLbl}${xLbl}
@@ -3844,7 +3864,8 @@ function renderNextDayReachCard(nr, plain) {
     const col = _REACH_ZONE_COLORS[b.zone] || "#60a5fa";
     const sign = b.pct_vs_ref > 0 ? "+" : "";
     const isRef = b.zone === "ref" ? " is-ref" : "";
-    return `<div class="fc-reach-row${isRef}">
+    const refRowHelp = b.zone === "ref" ? ' data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;"' : "";
+    return `<div class="fc-reach-row${isRef}"${refRowHelp}>
       <span class="fc-reach-row-px" style="color:${col}">${plain(b.price)}</span>
       <span class="fc-reach-row-pct">${sign}${Number(b.pct_vs_ref || 0).toFixed(1)}%</span>
       <div class="fc-reach-row-track"><div class="fc-reach-row-fill" style="width:${Math.min(100, b.touch_pct)}%;background:${col}"></div></div>
@@ -3873,7 +3894,7 @@ function renderNextDayReachCard(nr, plain) {
     <div class="fc-reach-stats">
       <span class="fc-reach-chip chip-flr">Sàn (${plain(nr.floor_price)}): <b>${nr.floor_touch_pct}%</b></span>
       <span class="fc-reach-chip chip-core">Dễ chạm ≥50%: <b>${c50Txt}</b></span>
-      <span class="fc-reach-chip chip-mode">${nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất"}: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b></span>
+      <span class="fc-reach-chip chip-mode" data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;">${nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất"}: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b> <span class="help-dot" aria-hidden="true">?</span></span>
       <span class="fc-reach-chip">Đóng cửa dự kiến: <b>${plain(nr.close_median_price)}đ</b></span>
       <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%</b></span>
     </div>
@@ -3906,7 +3927,7 @@ function renderNextDayReachCard(nr, plain) {
     </div>
     ${markerChipsHtml}
     <div class="fc-reach-foot">
-      <span>💡 Rê chuột hoặc chạm vào từng cột để xem xác suất khớp lệnh Mua/Bán LO tại mức giá đó.</span>
+      <span>💡 Rê chuột hoặc chạm vào từng cột để xem xác suất khớp lệnh LO • Bấm hoặc rê giữ 5 giây vào <b>cột vàng</b> để xem giải thích mốc tham chiếu.</span>
       <span>${escapeHtml(srcNote)}</span>
     </div>
   </div>`;
