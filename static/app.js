@@ -3871,8 +3871,8 @@ function renderNextDayReachCard(nr, plain) {
   const tone = nr.skew_tone === "up" ? "tone-up" : (nr.skew_tone === "down" ? "tone-down" : "tone-neutral");
 
   // SVG coordinate geometry (responsive viewBox)
-  const W = 760, H = 200;
-  const padL = 38, padR = 16, padT = 26, padB = 36;
+  const W = 760, H = 212;
+  const padL = 38, padR = 16, padT = 34, padB = 38;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const n = bars.length;
@@ -3935,8 +3935,9 @@ function renderNextDayReachCard(nr, plain) {
     : "";
   const curveLine = `<polyline points="${ptsAll.join(" ")}" fill="none" stroke="rgba(226,232,240,0.68)" stroke-width="1.6" stroke-linejoin="round"/>`;
 
-  // Discrete interactive horizon columns
+  // Discrete interactive horizon columns (bar rects + x-axis ticks; top % labels painted last on top)
   const labelStride = Math.max(1, Math.ceil(n / 7));
+  const topLabelParts = [];
   const barsSvg = bars.map((b, i) => {
     const cx = cxOf(i);
     const x = cx - barW / 2;
@@ -3946,9 +3947,9 @@ function renderNextDayReachCard(nr, plain) {
     const op = b.touch_pct >= 75 ? 0.96 : (b.touch_pct >= 50 ? 0.84 : (b.touch_pct >= 25 ? 0.64 : 0.42));
     const isPeakLbl = (i === modeIdx) || (hasTrades && i === curIdx);
     const showTopPct = (i === 0 || i === n - 1 || i === modeIdx || i === refIdx || (hasTrades && i === curIdx) || (i % Math.max(2, Math.floor(n / 6)) === 0 && Math.abs(i - modeIdx) > 1 && Math.abs(i - refIdx) > 1 && (!hasTrades || Math.abs(i - curIdx) > 1)));
-    const topLbl = showTopPct
-      ? `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 5).toFixed(1)}" text-anchor="middle" fill="${(hasTrades && i === curIdx) ? "#7dd3fc" : (i === modeIdx ? "#facc15" : "#cbd5e1")}" font-size="${isPeakLbl ? "11" : "10"}" font-weight="${isPeakLbl ? "800" : "700"}">${Math.round(b.touch_pct)}%</text>`
-      : "";
+    if (showTopPct) {
+      topLabelParts.push(`<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" fill="${(hasTrades && i === curIdx) ? "#7dd3fc" : (i === modeIdx ? "#facc15" : "#cbd5e1")}" stroke="#0c1220" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-size="${isPeakLbl ? "11" : "10"}" font-weight="${isPeakLbl ? "800" : "700"}">${Math.round(b.touch_pct)}%</text>`);
+    }
     const showTick = (i === 0 || i === n - 1 || i === refIdx || (hasTrades && i === curIdx) || (i % labelStride === 0 && Math.abs(i - refIdx) > 1 && (!hasTrades || Math.abs(i - curIdx) > 1) && i < n - 1));
     const tickCol = (hasTrades && i === curIdx)
       ? "#7dd3fc"
@@ -3962,18 +3963,26 @@ function renderNextDayReachCard(nr, plain) {
     return `<g class="fc-reach-bar-hit${activeCls}" data-reach-idx="${i}"${refHelpAttr}>
       <rect x="${(cx - stepX / 2).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent"/>
       <rect class="fc-reach-bar-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="${op}"/>
-      ${topLbl}${xLbl}
+      ${xLbl}
     </g>`;
   }).join("");
+  const barTopLabelsSvg = `<g pointer-events="none">${topLabelParts.join("")}</g>`;
 
   // Reference vertical marker + Live Current Price marker + Order LO vertical pins
-  const refLineSvg = `<line x1="${refX.toFixed(1)}" y1="${padT}" x2="${refX.toFixed(1)}" y2="${baseY}" stroke="#eab308" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.85"/>`;
-  const curLineSvg = (hasTrades && curIdx >= 0)
-    ? `<g>
-        <line x1="${curX.toFixed(1)}" y1="${padT}" x2="${curX.toFixed(1)}" y2="${baseY}" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4,2" opacity="0.95"/>
-        <circle cx="${curX.toFixed(1)}" cy="${(padT + 3).toFixed(1)}" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.2"/>
-      </g>`
-    : "";
+  const refLineSvg = `<line x1="${refX.toFixed(1)}" y1="${padT}" x2="${refX.toFixed(1)}" y2="${baseY}" stroke="#eab308" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.85" pointer-events="none"/>`;
+  let curLineSvg = "";
+  if (hasTrades && curIdx >= 0) {
+    const curBarTop = yOf(bars[curIdx].touch_pct);
+    const curLblTop = (curBarTop - 6) - 11;
+    const curUpperLine = (curLblTop - 4 > 14)
+      ? `<line x1="${curX.toFixed(1)}" y1="12" x2="${curX.toFixed(1)}" y2="${(curLblTop - 4).toFixed(1)}" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3,2" opacity="0.9"/>`
+      : "";
+    curLineSvg = `<g pointer-events="none">
+        ${curUpperLine}
+        <line x1="${curX.toFixed(1)}" y1="${curBarTop.toFixed(1)}" x2="${curX.toFixed(1)}" y2="${baseY}" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4,2" opacity="0.95"/>
+        <circle cx="${curX.toFixed(1)}" cy="8" r="3.5" fill="#38bdf8" stroke="#0f172a" stroke-width="1.2"/>
+      </g>`;
+  }
 
   const markers = nr.order_markers || [];
   const mkPinsSvg = markers.map(m => {
@@ -3986,9 +3995,9 @@ function renderNextDayReachCard(nr, plain) {
       }
     }
     const mc = m.kind === "buy" ? "#4ade80" : "#f0abfc";
-    return `<g>
-      <line x1="${mx.toFixed(1)}" y1="${padT}" x2="${mx.toFixed(1)}" y2="${baseY}" stroke="${mc}" stroke-width="1.4" stroke-dasharray="2,2" opacity="0.9"/>
-      <circle cx="${mx.toFixed(1)}" cy="${(padT + 4).toFixed(1)}" r="3.5" fill="${mc}"/>
+    return `<g pointer-events="none">
+      <line x1="${mx.toFixed(1)}" y1="12" x2="${mx.toFixed(1)}" y2="${baseY}" stroke="${mc}" stroke-width="1.4" stroke-dasharray="2,2" opacity="0.88"/>
+      <circle cx="${mx.toFixed(1)}" cy="8" r="3.2" fill="${mc}" stroke="#0f172a" stroke-width="1"/>
     </g>`;
   }).join("");
 
@@ -4087,6 +4096,7 @@ function renderNextDayReachCard(nr, plain) {
           ${barsSvg}
           ${curLineSvg}
           ${mkPinsSvg}
+          ${barTopLabelsSvg}
         </svg>
       </div>
       <div class="fc-reach-inspector" data-reach-insp="1">${_fmtReachInspHtml(bars[defaultIdx], nr, plain)}</div>
