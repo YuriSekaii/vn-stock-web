@@ -784,6 +784,55 @@ function renderStockDetail(data) {
           reachHtml = renderNextDayReachCard(nr, plain);
         }
 
+        // V29 Real Buyer Support-Barrier Map (Tường Cầu Thực)
+        let barrierHtml = "";
+        const sb = fc.support_barriers || null;
+        if (sb) {
+          const stKey = sb.status_key || "weak_support";
+          const bTone = stKey === "strong_wall" ? "tone-up" : (stKey === "good_support" ? "tone-good" : (stKey === "weak_support" ? "tone-neutral" : "tone-down"));
+          const zonesList = Array.isArray(sb.zones) ? sb.zones : [];
+          let zRowsHtml = "";
+          if (zonesList.length) {
+            const items = zonesList.map(z => {
+              const zTone = z.tier_key === "strong_wall" ? "z-strong" : (z.tier_key === "good_support" ? "z-good" : (z.tier_key === "weak_support" ? "z-weak" : "z-trap"));
+              const wrkCls = Number(z.p_wreck7) <= 25 ? "dir-up" : (Number(z.p_wreck7) >= 38 ? "dir-down" : "");
+              const absCls = Number(z.p_absorb) >= 60 ? "dir-up" : (Number(z.p_absorb) < 50 ? "dir-down" : "");
+              const t1Txt = z.p_touch_1d != null && z.in_next_day_band ? ` (1p: ${z.p_touch_1d}%)` : "";
+              const tags = Array.isArray(z.tags_vi) ? z.tags_vi.map(t => `<span class="fc-bar-tag">${escapeHtml(t)}</span>`).join("") : "";
+              const bestBadge = z.is_best ? `<span class="fc-bar-best">★ Tốt nhất</span>` : "";
+              return `<div class="fc-bar-row ${zTone}${z.is_best ? " is-best" : ""}">
+                <div class="fc-bar-px-col">
+                  <div class="fc-bar-px"><b>${plain(z.price)}đ</b> <span class="fc-bar-dist">(${z.dist_pct}%)</span>${bestBadge}</div>
+                  <div class="fc-bar-tags">${tags}</div>
+                </div>
+                <div class="fc-bar-score-col">
+                  <span class="fc-bar-score ${zTone}"><b>${Math.round(Number(z.barrier_score || 0))}</b>/100</span>
+                  <span class="fc-bar-tier ${zTone}">${escapeHtml(z.tier_vi || "")}</span>
+                </div>
+                <div class="fc-bar-metrics">
+                  <span>Chạm 5p: <b>${z.p_touch_5d}%</b>${t1Txt}</span>
+                  <span>Lực đỡ phiên chạm: <b class="${absCls}">${z.p_absorb}%</b></span>
+                  <span>Giữ 5p sau chạm: <b>${z.p_hold5}%</b></span>
+                  <span>Nguy cơ thủng ≥7%: <b class="${wrkCls}">${z.p_wreck7}%</b></span>
+                </div>
+              </div>`;
+            }).join("");
+            zRowsHtml = `<div class="fc-bar-list">${items}</div>`;
+          }
+          const sumTxt = sb.summary_vi ? `<div class="fc-bar-sum">${escapeHtml(sb.summary_vi)}</div>` : "";
+          const sizTxt = sb.sizing_note_vi ? `<div class="fc-bar-sizing">⚖️ ${escapeHtml(sb.sizing_note_vi)}</div>` : "";
+          barrierHtml = `<div class="fc-bar-box ${bTone}">
+            <div class="fc-bar-head">
+              <div class="fc-bar-title-wrap">
+                <span class="fc-bar-title">🧱 VÙNG CẦU THỰC — TƯỜNG ĐỠ GIÁ</span>
+                <span class="help-dot" data-help="fc-barrier" tabindex="0" aria-label="Giải thích vùng cầu thực">?</span>
+              </div>
+              <span class="fc-bar-status ${bTone}">${escapeHtml(sb.status_vi || "")}</span>
+            </div>
+            ${sumTxt}${zRowsHtml}${sizTxt}
+          </div>`;
+        }
+
         // Underwater / Deep-Drop Recovery Exit Card (Pillar 3)
         let recHtml = "";
         const rx = fc.recovery_exit || null;
@@ -961,8 +1010,8 @@ function renderStockDetail(data) {
             proHtml = `<div class="pro-desk-wrap">${alertsHtml ? `<div class="pro-alerts">${alertsHtml}</div>` : ""}${tiles.length ? `<div class="pro-grid">${tiles.join("")}</div>` : ""}${newsBoxHtml}</div>`;
           }
         }
-        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
-        fcEl.style.display = (pills.length || dirHtml || reachHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
+        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${barrierHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (pills.length || dirHtml || reachHtml || barrierHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
         if (reachHtml && nr) {
           fc._activeReach = nr;
           wireNextDayReachCard(fcEl, nr, plain, fc);
@@ -3262,6 +3311,17 @@ function renderNews(data) {
             <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (70%+) cho thấy vùng đỡ giá khá bền trong 1 tuần giao dịch; tỷ lệ thấp (dưới 50%) nghĩa là rất dễ bị thủng tiếp xuống sâu hơn — nên kiên nhẫn chờ ổn định, tránh bắt đáy vội.</div>`
         };
       }
+      case "fc-barrier":
+        return {
+          title: "🧱 Vùng Cầu Thực — Tường Đỡ Giá (V29)",
+          body: `<p>Hệ thống quét <b>1 năm lịch sử khớp lệnh</b> bên dưới giá hiện tại để phân biệt <b>tường cầu thực sự có người mua đỡ</b> (nền thanh khoản dày 60–180 phiên, nến rút chân khối lượng lớn, đỉnh cũ đổi vai hỗ trợ, đáy cấu trúc lớn) với <b>đáy mỏng / vùng rỗng đang rơi mạnh</b>.</p>
+            <ul>
+              <li><b>Điểm 72–100 (Tường cầu mạnh):</b> Nền cầu dày, lực đỡ trong phiên chạm cao (60%+), nguy cơ thủng sâu ≥7% thấp (quanh 20%).</li>
+              <li><b>Điểm 58–71 (Hỗ trợ khá):</b> Có nền đỡ vừa phải, nên thăm dò nhỏ hoặc chờ nến rút chân xác nhận.</li>
+              <li><b>Dưới 58 (Hỗ trợ yếu / Vùng rỗng):</b> Rất dễ bị đạp thủng tiếp khi lực bán chưa dứt — nên tránh bắt đáy sớm.</li>
+            </ul>
+            <div class="help-tip"><b>Lưu ý quản trị vốn:</b> Kiểm chứng 7 năm trên sàn Việt Nam cho thấy ngay cả ở tường cầu mạnh nhất vẫn có ~20% xác suất bị thủng khi thị trường chung bán tháo. Tuyệt đối <b>không tất tay 100%</b> vào một mốc giá — hãy chia 2 nhịp lệnh LO và giữ tối đa 20–30% vốn cho mỗi mã.</div>`
+        };
       case "fc-flr-hit":
         return {
           title: "Nguy Cơ Sàn 5p",

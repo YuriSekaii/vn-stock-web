@@ -2998,4 +2998,166 @@ body {
   gap: 4px 10px;
 }
 
+/* V29 Real Buyer Support-Barrier Card */
+.fc-bar-box {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-left: 3.5px solid #94a3b8;
+}
+.fc-bar-box.tone-up { border-left-color: #22c55e; border-color: rgba(34, 197, 94, 0.34); }
+.fc-bar-box.tone-good { border-left-color: #38bdf8; border-color: rgba(56, 189, 248, 0.32); }
+.fc-bar-box.tone-neutral { border-left-color: #f59e0b; border-color: rgba(245, 158, 11, 0.32); }
+.fc-bar-box.tone-down { border-left-color: #ef4444; border-color: rgba(239, 68, 68, 0.36); }
+.fc-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+.fc-bar-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fc-bar-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+}
+.fc-bar-status {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+.fc-bar-status.tone-up { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.38); }
+.fc-bar-status.tone-good { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.36); }
+.fc-bar-status.tone-neutral { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.36); }
+.fc-bar-status.tone-down { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.38); }
+.fc-bar-sum {
+  font-size: 12.8px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.fc-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fc-bar-row {
+  display: grid;
+  grid-template-columns: minmax(175px, 1.2fr) auto minmax(240px, 1.6fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.fc-bar-row.is-best {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+.fc-bar-row.is-best.z-strong {
+  border-color: rgba(34, 197, 94, 0.50);
+}
+.fc-bar-px {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.fc-bar-dist {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.fc-bar-best {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.42);
+}
+.fc-bar-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.fc-bar-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(51, 65, 85, 0.72);
+  color: #cbd5e1;
+}
+.fc-bar-score-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 96px;
+}
+.fc-bar-score {
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.85);
+  color: var(--text-primary);
+}
+.fc-bar-score.z-strong { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.fc-bar-score.z-good { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+.fc-bar-score.z-weak { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.fc-bar-score.z-trap { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+.fc-bar-tier {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.fc-bar-tier.z-strong { color: #4ade80; }
+.fc-bar-tier.z-good { color: #38bdf8; }
+.fc-bar-tier.z-weak { color: #fbbf24; }
+.fc-bar-tier.z-trap { color: #f87171; }
+.fc-bar-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(115px, 1fr));
+  gap: 3px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.fc-bar-metrics b { color: var(--text-primary); }
+.fc-bar-sizing {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  font-size: 12px;
+  line-height: 1.45;
+  color: #fde68a;
+}
+@media (max-width: 760px) {
+  .fc-bar-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .fc-bar-score-col {
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+}
+
 
