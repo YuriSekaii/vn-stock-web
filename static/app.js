@@ -768,6 +768,7 @@ function renderStockDetail(data) {
           if (dr.p_up_20d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-up20" tabindex="0">Tăng 20p: <b>${dr.p_up_20d}%</b></span>`);
           if (dr.p_reb5_5d != null) dPills.push(`<span class="fc-dir-item dir-up" data-help="fc-reb5" tabindex="0">Hồi ≥5% (5p): <b>${dr.p_reb5_5d}%</b></span>`);
           if (dr.p_drop5_5d != null) dPills.push(`<span class="fc-dir-item dir-down" data-help="fc-drop5" tabindex="0">Giảm ≥5% (5p): <b>${dr.p_drop5_5d}%</b></span>`);
+          if (dr.p_sup_hold_1d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-sup1" tabindex="0">Giữ hỗ trợ 1p: <b>${dr.p_sup_hold_1d}%</b></span>`);
           if (dr.p_sup_hold_5d != null) dPills.push(`<span class="fc-dir-item" data-help="fc-sup" tabindex="0">Giữ hỗ trợ 5p: <b>${dr.p_sup_hold_5d}%</b></span>`);
           if (dr.p_floor_hit_5d != null && dr.p_floor_hit_5d >= 12) {
             dPills.push(`<span class="fc-dir-item dir-down" data-help="fc-flr-hit" tabindex="0">Nguy cơ sàn 5p: <b>${dr.p_floor_hit_5d}%</b></span>`);
@@ -3232,15 +3233,33 @@ function renderNews(data) {
           body: `<p>Hiện là <b>${dr.p_drop5_5d}%</b> — trong <b>5 phiên tới</b>, có khoảng ${dr.p_drop5_5d}% cơ hội cổ phiếu <b>có lúc rơi từ -5% trở xuống</b> so với giá hôm nay.</p>
             <div class="help-tip"><b>Cách dùng:</b> Con số này càng cao thì càng dễ bị rung lắc mạnh; không nên vội mua sớm ở giá cao.</div>`
         };
+      case "fc-sup1": {
+        const supRef = dr && dr.sup_ref_price ? fmtVnd(dr.sup_ref_price) : null;
+        const supBuf = dr && dr.sup_buffer_price && dr.sup_buffer_price !== dr.sup_ref_price ? fmtVnd(dr.sup_buffer_price) : null;
+        const bufNote = supBuf ? ` (cho phép rung lắc nhẹ tới <b>${supBuf}</b>)` : "";
+        const obNote = dr && dr.sup_hold_ob3_fused ? " Số liệu đã được cập nhật trực tiếp theo <b>sổ lệnh 3 mức</b>." : "";
+        const detail1 = dr && dr.sup_below_day1_floor
+          ? `Vùng hỗ trợ gần nhất${supRef ? ` (quanh mốc <b>${supRef}</b>${bufNote})` : ""} đang nằm <b>dưới giá sàn phiên tới</b>, nên gần như chắc chắn không thể bị thủng ngay trong 1 phiên.`
+          : (dr && dr.sup_broken_warning
+            ? `Mã này đã <b>thủng các vùng đáy hỗ trợ gần đây</b>, nên con số này đo xác suất <b>không rơi quá vùng đáy hiện tại</b>${supRef ? ` (mốc <b>${supRef}</b>${bufNote})` : ""} ngay trong <b>phiên tới</b>.${obNote}`
+            : `Xác suất cổ phiếu <b>giữ được vùng hỗ trợ gần nhất</b>${supRef ? ` (quanh mốc <b>${supRef}</b>${bufNote})` : ""} ngay trong <b>phiên tới</b> — khớp trực tiếp với biểu đồ xác suất chạm bên dưới.${obNote}`);
+        return {
+          title: "Giữ Hỗ Trợ 1p — Độ bền vùng đáy phiên tới",
+          body: `<p>Hiện là <b>${dr.p_sup_hold_1d}%</b> — ${detail1}</p>
+            <div class="help-tip"><b>Cách dùng:</b> Phản ánh rủi ro thủng đáy ngắn hạn trong 1 phiên tới (luôn lớn hơn hoặc bằng <b>Giữ hỗ trợ 5p</b>). Nếu tỷ lệ này dưới 50%, giá rất dễ bị đạp xuyên hỗ trợ ngay phiên tới — bạn nên kiên nhẫn chờ đặt lệnh thấp hơn thay vì bắt đáy sớm.</div>`
+        };
+      }
       case "fc-sup": {
         const supRef = dr && dr.sup_ref_price ? fmtVnd(dr.sup_ref_price) : null;
+        const supBuf = dr && dr.sup_buffer_price && dr.sup_buffer_price !== dr.sup_ref_price ? fmtVnd(dr.sup_buffer_price) : null;
+        const bufNote = supBuf ? ` (cho phép rung lắc nhẹ tới <b>${supBuf}</b>)` : "";
         const supDetail = dr && dr.sup_broken_warning
-          ? `Mã này đã <b>thủng các vùng đáy hỗ trợ gần đây</b>, nên con số này đo xác suất <b>không bị giảm sâu thêm quá vùng đáy hiện tại</b>${supRef ? ` (mốc ${supRef})` : ""} trong 5 phiên tới.`
-          : `Xác suất cổ phiếu <b>giữ được vùng hỗ trợ gần nhất</b>${supRef ? ` (quanh mốc <b>${supRef}</b>)` : ""} trong 5 phiên tới.`;
+          ? `Mã này đã <b>thủng các vùng đáy hỗ trợ gần đây</b>, nên con số này đo xác suất <b>không bị giảm sâu thêm quá vùng đáy hiện tại</b>${supRef ? ` (mốc <b>${supRef}</b>${bufNote})` : ""} xuyên suốt <b>5 phiên tới</b>.`
+          : `Xác suất cổ phiếu <b>giữ được vùng hỗ trợ gần nhất</b>${supRef ? ` (quanh mốc <b>${supRef}</b>${bufNote})` : ""} xuyên suốt <b>5 phiên tới</b>.`;
         return {
-          title: "Giữ Hỗ Trợ 5p — Độ bền vùng đáy",
+          title: "Giữ Hỗ Trợ 5p — Độ bền vùng đáy 5 phiên",
           body: `<p>Hiện là <b>${dr.p_sup_hold_5d}%</b> — ${supDetail}</p>
-            <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (70%+) cho thấy vùng đỡ giá khá bền; tỷ lệ thấp (dưới 50%) nghĩa là rất dễ bị thủng tiếp xuống sâu hơn — nên kiên nhẫn chờ ổn định, tránh bắt đáy vội.</div>`
+            <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (70%+) cho thấy vùng đỡ giá khá bền trong 1 tuần giao dịch; tỷ lệ thấp (dưới 50%) nghĩa là rất dễ bị thủng tiếp xuống sâu hơn — nên kiên nhẫn chờ ổn định, tránh bắt đáy vội.</div>`
         };
       }
       case "fc-flr-hit":
