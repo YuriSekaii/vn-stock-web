@@ -745,7 +745,10 @@ function renderStockDetail(data) {
         } else if (fc.expected_ceil_20d) {
           pills.push(`<span class="fc-pill fc-ceil" data-help="fc-ceil" tabindex="0">📈 Đỉnh 20p: <b>${plain(fc.expected_ceil_20d)}đ</b></span>`);
         }
-        if (fc.next_day_low && fc.next_day_high) {
+        const isIntraFc = fc.session_mode === "intraday" && fc.intraday_range_low && fc.intraday_range_high;
+        if (isIntraFc) {
+          pills.push(`<span class="fc-pill fc-day1" data-help="fc-day1" tabindex="0">⏱️ Hôm nay dự kiến: <b>${plain(fc.intraday_range_low)} – ${plain(fc.intraday_range_high)}đ</b></span>`);
+        } else if (fc.next_day_low && fc.next_day_high) {
           pills.push(`<span class="fc-pill fc-day1" data-help="fc-day1" tabindex="0">⏱️ Phiên tới: <b>${plain(fc.next_day_low)} – ${plain(fc.next_day_high)}đ</b></span>`);
         }
         if (fc.dynamic_sell && fc.dynamic_sell.sell_price) {
@@ -3077,26 +3080,40 @@ function renderNews(data) {
         };
       case "fc-reach-close-split": {
         const nr = fc && fc.next_day_reach;
+        const isIntra = nr && nr.session_mode === "intraday";
         const dn = nr && nr.close_down_pct != null ? Number(nr.close_down_pct).toFixed(1) : "--";
         const fl = nr && nr.close_flat_pct != null ? Number(nr.close_flat_pct).toFixed(1) : "--";
         const up = nr && nr.close_up_pct != null ? Number(nr.close_up_pct).toFixed(1) : "--";
+        const refTxt = nr ? fmtVnd(nr.ref_price) : "giá tham chiếu";
         return {
-          title: "🎯 Tỷ Lệ Đóng Cửa 3 Cửa: Đỏ • Vàng • Xanh",
-          body: `<p>Giá đóng cửa phiên tới luôn chia làm <b>3 kịch bản cộng đủ 100%</b> (không phải chỉ có 2 cửa tăng/giảm):</p>
+          title: isIntra ? "🎯 Tỷ Lệ Đóng Cửa Hôm Nay: Đỏ • Vàng • Xanh" : "🎯 Tỷ Lệ Đóng Cửa 3 Cửa: Đỏ • Vàng • Xanh",
+          body: `<p>Giá đóng cửa ${isIntra ? `<b>cuối phiên hôm nay</b> (so với giá tham chiếu hôm nay ${refTxt})` : "phiên tới"} luôn chia làm <b>3 kịch bản cộng đủ 100%</b> (không phải chỉ có 2 cửa tăng/giảm):</p>
             <ul>
               <li><b style="color:#f87171">Đóng cửa Đỏ (thấp hơn tham chiếu): ~${dn}%</b></li>
               <li><b style="color:#facc15">Đứng giá Vàng (bằng đúng tham chiếu): ~${fl}%</b></li>
               <li><b style="color:#4ade80">Đóng cửa Xanh (cao hơn tham chiếu): ~${up}%</b></li>
             </ul>
-            <div class="help-tip"><b>Vì sao tỷ lệ Tăng 1p dưới 50% không có nghĩa là bên Đỏ áp đảo?</b> Vì cổ phiếu Việt Nam có khoảng <b>10%–15% số phiên đóng cửa đứng giá (màu vàng)</b>, nên khi cổ phiếu cân bằng 50/50 giữa tăng và giảm, cửa Xanh và cửa Đỏ thường mỗi bên chỉ quanh <b>42%–45%</b>.</div>`
+            <div class="help-tip">${isIntra
+              ? "<b>Cập nhật trực tiếp trong phiên:</b> Tỷ lệ này tính từ giá khớp hiện tại, biên độ đã đi qua, khối lượng giao dịch và thời gian còn lại đến lúc đóng cửa hôm nay."
+              : "<b>Vì sao tỷ lệ Tăng 1p dưới 50% không có nghĩa là bên Đỏ áp đảo?</b> Vì cổ phiếu Việt Nam có khoảng <b>10%–15% số phiên đóng cửa đứng giá (màu vàng)</b>, nên khi cổ phiếu cân bằng 50/50 giữa tăng và giảm, cửa Xanh và cửa Đỏ thường mỗi bên chỉ quanh <b>42%–45%</b>."}</div>`
         };
       }
       case "fc-reach-ref": {
         const nr = fc && fc.next_day_reach;
+        const isIntra = nr && nr.session_mode === "intraday";
         const refPx = nr ? fmtVnd(nr.ref_price) : "giá tham chiếu";
+        const curPx = nr && nr.current_price ? fmtVnd(nr.current_price) : "";
         const refTouch = nr && nr.ref_touch_pct != null ? Number(nr.ref_touch_pct).toFixed(1) : "--";
         const gapUp = nr && nr.gap_up_away_pct != null ? Number(nr.gap_up_away_pct).toFixed(1) : "--";
         const gapDn = nr && nr.gap_dn_away_pct != null ? Number(nr.gap_dn_away_pct).toFixed(1) : "--";
+        if (isIntra) {
+          return {
+            title: `🟡 Mốc Tham Chiếu Hôm Nay (${refPx})`,
+            body: `<p><b>${refPx}</b> là <b>giá tham chiếu của phiên hôm nay</b> (giá đóng cửa phiên trước), còn giá đang khớp hiện tại là <b>${curPx}</b>.</p>
+              <p>Con số <b>${refTouch}%</b> trên cột vàng là <b>khả năng từ bây giờ đến lúc kết phiên hôm nay, giá cổ phiếu quay lại chạm đúng mức ${refPx}</b>.</p>
+              <div class="help-tip">Nếu giá hiện tại đã đi xa tham chiếu hoặc chỉ còn ít thời gian giao dịch, khả năng quay lại mức vàng sẽ giảm dần theo thời gian thực.</div>`
+          };
+        }
         return {
           title: `🟡 Vì Sao Cột Vàng (${refPx}) Nhỏ Hơn 100%?`,
           body: `<p><b>${refPx}</b> là <b>giá đóng cửa của phiên hôm nay</b> (giá tham chiếu cho phiên tới), không phải mức giá chắc chắn sẽ khớp lại ngày mai.</p>
@@ -3111,9 +3128,25 @@ function renderNews(data) {
       }
       case "fc-reach": {
         const nr = fc && fc.next_day_reach;
+        const isIntra = nr && nr.session_mode === "intraday";
         const flrTxt = nr ? `<b>${fmtVnd(nr.floor_price)}</b> (${nr.floor_touch_pct}%)` : "giá sàn";
         const clTxt = nr ? `<b>${fmtVnd(nr.ceiling_price)}</b> (${nr.ceil_touch_pct}%)` : "giá trần";
         const c50Txt = nr ? `<b>${fmtVnd(nr.core50_low)} – ${fmtVnd(nr.core50_high)}</b>` : "vùng trung tâm";
+        if (isIntra) {
+          const curTxt = nr && nr.current_price ? `<b>${fmtVnd(nr.current_price)}</b>` : "giá hiện tại";
+          const seenTxt = (nr && nr.day_low && nr.day_high) ? `<b>${fmtVnd(nr.day_low)} – ${fmtVnd(nr.day_high)}</b>` : "chưa có khớp lệnh";
+          return {
+            title: "📊 Biểu Đồ Xác Suất Chạm Giá Phiên Hôm Nay (Trực Tiếp)",
+            body: `<p>Vì <b>phiên giao dịch hôm nay đang diễn ra</b>, biểu đồ dự báo <b>phần còn lại của phiên hôm nay</b> (từ giá hiện tại ${curTxt} cho đến hết giờ đóng cửa, giữa giá sàn hôm nay ${flrTxt} và giá trần hôm nay ${clTxt}). Sau khi hết phiên, biểu đồ sẽ tự chuyển sang dự báo phiên tới.</p>
+              <ul>
+                <li><b>Đường đứt nét màu xanh dương sáng:</b> vị trí <b>giá khớp hiện tại (${curTxt})</b>.</li>
+                <li><b>Vạch mờ dưới trục giá:</b> khoảng giá <b>đã đi qua trong phiên hôm nay (${seenTxt})</b>.</li>
+                <li><b>Chiều cao mỗi cột:</b> khả năng (%) giá cổ phiếu <b>chạm tới mức đó trong phần thời gian còn lại hôm nay</b> (vùng dễ chạm ≥50%: ${c50Txt}).</li>
+                <li><b>Rê chuột hoặc chạm vào từng cột:</b> xem ngay xác suất <b>khớp lệnh Mua LO / Bán LO từ giờ đến cuối phiên hôm nay</b> và xác suất giá đóng cửa hôm nay quanh mức đó.</li>
+              </ul>
+              <div class="help-tip"><b>Cách dùng đặt lệnh LO ngay trong phiên:</b> Muốn dễ khớp ngay trong hôm nay, chọn mức giá có xác suất khớp LO còn lại từ <b>50%–75%</b>; nếu muốn đợi giá sâu/cao hơn trong phần còn lại của phiên, chọn vùng <b>25%–45%</b>.</div>`
+          };
+        }
         const srcTxt = nr && nr.stgcn_fused
           ? "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và sổ lệnh 3 mức nhiều phút gần nhất"
           : "tổng hợp dữ liệu lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền, thanh khoản và biến động toàn thị trường";
@@ -3133,6 +3166,13 @@ function renderNews(data) {
         };
       }
       case "fc-day1": {
+        if (fc.session_mode === "intraday" && fc.intraday_range_low && fc.intraday_range_high) {
+          return {
+            title: "⏱️ Biên Độ Dự Kiến Phiên Hôm Nay",
+            body: `<p>Ước lượng khoảng giá thấp nhất – cao nhất cho <b>trọn phiên giao dịch hôm nay</b>: <b>${fmtVnd(fc.intraday_range_low)} – ${fmtVnd(fc.intraday_range_high)}</b> (kết hợp khoảng giá đã khớp thực tế từ sáng đến giờ với phần biến động còn lại đến cuối phiên).</p>
+              <div class="help-tip"><b>Cách dùng:</b> Giúp bạn biết mức giá đặt mua hoặc bán ngay hôm nay có nằm trong biên độ thực tế của phiên hay không. Sau khi kết phiên, mục này sẽ tự chuyển sang dự báo phiên tới.</div>`
+          };
+        }
         const covPct = fc.next_day_cov_pct || 70;
         const clCovPct = fc.next_day_close_cov_pct || 85;
         const typHtml = (fc.next_day_typical_low && fc.next_day_typical_high)
@@ -3780,10 +3820,35 @@ const _REACH_ZONE_COLORS = {
   ceil: "#d946ef",
 };
 
-function _fmtReachInspHtml(bar, refPrice, plain) {
+function _fmtReachInspHtml(bar, nr, plain) {
+  const isIntra = nr && nr.session_mode === "intraday" && nr.has_today_trades;
+  const refPrice = Number(nr.ref_price || 0);
+  const curPrice = Number(nr.current_price || refPrice);
   const zCls = `z-${bar.zone || "ref"}`;
   const sign = bar.pct_vs_ref > 0 ? "+" : "";
   const pctStr = `${sign}${Number(bar.pct_vs_ref || 0).toFixed(1)}%`;
+
+  if (isIntra) {
+    const statusTag = bar.is_current
+      ? `<span class="fc-reach-insp-tag">● Giá hiện tại</span>`
+      : (bar.already_touched ? `<span class="fc-reach-insp-tag tag-seen">✓ Đã chạm trong phiên</span>` : "");
+    const loLbl = bar.price < curPrice - 0.5
+      ? `<span>Khớp <b>Mua LO</b> còn lại hôm nay: <b style="color:#4ade80">${bar.buy_fill_pct}%</b></span>`
+      : (bar.price > curPrice + 0.5
+        ? `<span>Khớp <b>Bán LO</b> còn lại hôm nay: <b style="color:#f0abfc">${bar.sell_fill_pct}%</b></span>`
+        : `<span>Đặt <b>Mua/Bán LO</b> mức này khớp ngay quanh giá hiện tại</span>`);
+    const touchLbl = bar.zone === "ref"
+      ? "Còn lại hôm nay chạm lại TC"
+      : "Từ giờ đến kết phiên chạm mức này";
+    return `
+      <span class="fc-reach-insp-px ${zCls}">${plain(bar.price)}đ <small>(${pctStr})</small></span>
+      ${statusTag}
+      <span class="fc-reach-insp-main">${touchLbl}: ${bar.touch_pct}%</span>
+      ${loLbl}
+      <span>Đóng cửa hôm nay quanh mức này: <b>${bar.close_prob_pct}%</b></span>
+    `;
+  }
+
   const loLbl = bar.price < refPrice
     ? `<span>Khớp lệnh <b>Mua LO</b>: <b style="color:#4ade80">${bar.buy_fill_pct}%</b></span>`
     : (bar.price > refPrice
@@ -3801,11 +3866,13 @@ function _fmtReachInspHtml(bar, refPrice, plain) {
 function renderNextDayReachCard(nr, plain) {
   const bars = nr.bars || [];
   if (!bars.length) return "";
+  const isIntra = nr.session_mode === "intraday";
+  const hasTrades = Boolean(isIntra && nr.has_today_trades);
   const tone = nr.skew_tone === "up" ? "tone-up" : (nr.skew_tone === "down" ? "tone-down" : "tone-neutral");
 
   // SVG coordinate geometry (responsive viewBox)
-  const W = 760, H = 196;
-  const padL = 38, padR = 16, padT = 24, padB = 34;
+  const W = 760, H = 200;
+  const padL = 38, padR = 16, padT = 26, padB = 36;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const n = bars.length;
@@ -3814,14 +3881,20 @@ function renderNextDayReachCard(nr, plain) {
   const yOf = (pct) => padT + plotH * (1 - Math.max(0, Math.min(100, Number(pct || 0))) / 100);
   const cxOf = (i) => padL + (i + 0.5) * stepX;
 
-  // Find ref bar index and mode bar index
-  let refIdx = 0, refBest = Infinity, modeIdx = 0, modeBest = -1;
+  // Find ref bar index, current price bar index, and mode bar index
+  let refIdx = 0, refBest = Infinity, modeIdx = 0, modeBest = -1, curIdx = -1, curBest = Infinity;
   bars.forEach((b, i) => {
     const d = Math.abs(b.price - nr.ref_price);
     if (d < refBest) { refBest = d; refIdx = i; }
     if (b.touch_pct > modeBest) { modeBest = b.touch_pct; modeIdx = i; }
+    if (hasTrades && nr.current_price != null) {
+      const dc = Math.abs(b.price - nr.current_price);
+      if (dc < curBest) { curBest = dc; curIdx = i; }
+    }
   });
   const refX = cxOf(refIdx);
+  const curX = curIdx >= 0 ? cxOf(curIdx) : refX;
+  const defaultIdx = (hasTrades && curIdx >= 0) ? curIdx : modeIdx;
 
   // Horizontal probability gridlines & subtle horizon tier bands (25%, 50%, 75%)
   const gridSvg = [25, 50, 75, 100].map(g => {
@@ -3830,6 +3903,24 @@ function renderNextDayReachCard(nr, plain) {
     return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" ${dash} stroke-width="1"/>
       <text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10.5" font-weight="600">${g}%</text>`;
   }).join("");
+
+  // Already-traded intraday range highlight bar along the bottom of the plot
+  let seenBandSvg = "";
+  if (hasTrades && nr.day_low != null && nr.day_high != null) {
+    let sLo = -1, sHi = -1;
+    bars.forEach((b, i) => {
+      if (b.already_touched) {
+        if (sLo < 0) sLo = i;
+        sHi = i;
+      }
+    });
+    if (sLo >= 0 && sHi >= sLo) {
+      const x1 = (cxOf(sLo) - barW * 0.55).toFixed(1);
+      const wSeen = Math.max(barW, cxOf(sHi) - cxOf(sLo) + barW * 1.1).toFixed(1);
+      const ySeen = (yOf(0) + 2).toFixed(1);
+      seenBandSvg = `<rect x="${x1}" y="${ySeen}" width="${wSeen}" height="5" rx="2.5" fill="rgba(56, 189, 248, 0.55)"/>`;
+    }
+  }
 
   // Smooth horizon area polygon + top curve polyline (split at refX for downside red/cyan vs upside green/magenta)
   const ptsAll = bars.map((b, i) => `${cxOf(i).toFixed(1)},${yOf(b.touch_pct).toFixed(1)}`);
@@ -3853,15 +3944,19 @@ function renderNextDayReachCard(nr, plain) {
     const h = Math.max(2, yOf(0) - y);
     const col = _REACH_ZONE_COLORS[b.zone] || "#60a5fa";
     const op = b.touch_pct >= 75 ? 0.96 : (b.touch_pct >= 50 ? 0.84 : (b.touch_pct >= 25 ? 0.64 : 0.42));
-    const showTopPct = (i === 0 || i === n - 1 || i === modeIdx || i === refIdx || (i % Math.max(2, Math.floor(n / 6)) === 0 && Math.abs(i - modeIdx) > 1 && Math.abs(i - refIdx) > 1));
+    const isPeakLbl = (i === modeIdx) || (hasTrades && i === curIdx);
+    const showTopPct = (i === 0 || i === n - 1 || i === modeIdx || i === refIdx || (hasTrades && i === curIdx) || (i % Math.max(2, Math.floor(n / 6)) === 0 && Math.abs(i - modeIdx) > 1 && Math.abs(i - refIdx) > 1 && (!hasTrades || Math.abs(i - curIdx) > 1)));
     const topLbl = showTopPct
-      ? `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 5).toFixed(1)}" text-anchor="middle" fill="${i === modeIdx ? "#facc15" : "#cbd5e1"}" font-size="${i === modeIdx ? "11" : "10"}" font-weight="${i === modeIdx ? "800" : "700"}">${Math.round(b.touch_pct)}%</text>`
+      ? `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 5).toFixed(1)}" text-anchor="middle" fill="${(hasTrades && i === curIdx) ? "#7dd3fc" : (i === modeIdx ? "#facc15" : "#cbd5e1")}" font-size="${isPeakLbl ? "11" : "10"}" font-weight="${isPeakLbl ? "800" : "700"}">${Math.round(b.touch_pct)}%</text>`
       : "";
-    const showTick = (i === 0 || i === n - 1 || i === refIdx || (i % labelStride === 0 && Math.abs(i - refIdx) > 1 && i < n - 1));
+    const showTick = (i === 0 || i === n - 1 || i === refIdx || (hasTrades && i === curIdx) || (i % labelStride === 0 && Math.abs(i - refIdx) > 1 && (!hasTrades || Math.abs(i - curIdx) > 1) && i < n - 1));
+    const tickCol = (hasTrades && i === curIdx)
+      ? "#7dd3fc"
+      : (b.zone === "floor" ? "#06b6d4" : (b.zone === "ceil" ? "#d946ef" : (b.zone === "ref" ? "#facc15" : "#94a3b8")));
     const xLbl = showTick
-      ? `<text x="${cx.toFixed(1)}" y="${(H - 12).toFixed(1)}" text-anchor="middle" fill="${b.zone === "floor" ? "#06b6d4" : (b.zone === "ceil" ? "#d946ef" : (b.zone === "ref" ? "#facc15" : "#94a3b8"))}" font-size="10.5" font-weight="${(i === 0 || i === n - 1 || i === refIdx) ? "800" : "600"}">${plain(b.price)}</text>`
+      ? `<text x="${cx.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" fill="${tickCol}" font-size="10.5" font-weight="${(i === 0 || i === n - 1 || i === refIdx || (hasTrades && i === curIdx)) ? "800" : "600"}">${plain(b.price)}</text>`
       : "";
-    const activeCls = i === modeIdx ? " is-active" : "";
+    const activeCls = i === defaultIdx ? " is-active" : "";
     const isRefBar = (i === refIdx || b.zone === "ref");
     const refHelpAttr = isRefBar ? ' data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;"' : "";
     return `<g class="fc-reach-bar-hit${activeCls}" data-reach-idx="${i}"${refHelpAttr}>
@@ -3871,12 +3966,17 @@ function renderNextDayReachCard(nr, plain) {
     </g>`;
   }).join("");
 
-  // Reference vertical marker + Order LO vertical pins
+  // Reference vertical marker + Live Current Price marker + Order LO vertical pins
   const refLineSvg = `<line x1="${refX.toFixed(1)}" y1="${padT}" x2="${refX.toFixed(1)}" y2="${baseY}" stroke="#eab308" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.85"/>`;
+  const curLineSvg = (hasTrades && curIdx >= 0)
+    ? `<g>
+        <line x1="${curX.toFixed(1)}" y1="${padT}" x2="${curX.toFixed(1)}" y2="${baseY}" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4,2" opacity="0.95"/>
+        <circle cx="${curX.toFixed(1)}" cy="${(padT + 3).toFixed(1)}" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.2"/>
+      </g>`
+    : "";
 
   const markers = nr.order_markers || [];
   const mkPinsSvg = markers.map(m => {
-    // Interpolate X position cleanly between bars
     let mx = refX;
     for (let i = 0; i < n - 1; i++) {
       if (m.price >= bars[i].price && m.price <= bars[i + 1].price) {
@@ -3892,11 +3992,12 @@ function renderNextDayReachCard(nr, plain) {
     </g>`;
   }).join("");
 
+  const markerWhen = isIntra ? "còn lại hôm nay" : "phiên tới";
   const markerChipsHtml = markers.length
     ? `<div class="fc-reach-markers">${markers.map(m => {
         const cls = m.kind === "buy" ? "mk-buy" : "mk-sell";
         const verb = m.kind === "buy" ? "khớp Mua LO" : "khớp Bán LO";
-        return `<span class="fc-reach-mk ${cls}">${escapeHtml(m.label)}: <b>${plain(m.price)}đ</b> (~${m.fill_pct}% ${verb} phiên tới)</span>`;
+        return `<span class="fc-reach-mk ${cls}">${escapeHtml(m.label)}: <b>${plain(m.price)}đ</b> (~${m.fill_pct}% ${verb} ${markerWhen})</span>`;
       }).join("")}</div>`
     : "";
 
@@ -3904,10 +4005,11 @@ function renderNextDayReachCard(nr, plain) {
   const tableRowsHtml = bars.slice().reverse().map(b => {
     const col = _REACH_ZONE_COLORS[b.zone] || "#60a5fa";
     const sign = b.pct_vs_ref > 0 ? "+" : "";
-    const isRef = b.zone === "ref" ? " is-ref" : "";
+    const rowCls = (hasTrades && b.is_current) ? " is-cur" : (b.zone === "ref" ? " is-ref" : "");
     const refRowHelp = b.zone === "ref" ? ' data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;"' : "";
-    return `<div class="fc-reach-row${isRef}"${refRowHelp}>
-      <span class="fc-reach-row-px" style="color:${col}">${plain(b.price)}</span>
+    const seenMark = (hasTrades && b.already_touched && !b.is_current) ? " ✓" : ((hasTrades && b.is_current) ? " ●" : "");
+    return `<div class="fc-reach-row${rowCls}"${refRowHelp}>
+      <span class="fc-reach-row-px" style="color:${col}">${plain(b.price)}${seenMark}</span>
       <span class="fc-reach-row-pct">${sign}${Number(b.pct_vs_ref || 0).toFixed(1)}%</span>
       <div class="fc-reach-row-track"><div class="fc-reach-row-fill" style="width:${Math.min(100, b.touch_pct)}%;background:${col}"></div></div>
       <span class="fc-reach-row-val">${b.touch_pct}%</span>
@@ -3917,14 +4019,36 @@ function renderNextDayReachCard(nr, plain) {
   const c50Txt = nr.core50_low === nr.core50_high
     ? `${plain(nr.core50_low)}đ`
     : `${plain(nr.core50_low)} – ${plain(nr.core50_high)}đ`;
-  const srcNote = nr.stgcn_fused
-    ? "Kết hợp lịch sử khớp lệnh, dòng tiền, thanh khoản & sổ lệnh 3 mức nhiều phút gần nhất"
-    : "Kết hợp lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền & thanh khoản thị trường";
+  const phaseCls = nr.session_phase === "LUNCH" ? " phase-lunch" : (nr.session_phase === "ATC" ? " phase-atc" : "");
+  const livePillHtml = isIntra
+    ? `<span class="fc-reach-live-pill${phaseCls}"><span class="fc-reach-live-dot"></span>${escapeHtml(nr.session_phase_vi || "Đang trong phiên")}</span>`
+    : "";
+  const titleTxt = isIntra ? "📊 XÁC SUẤT CHẠM GIÁ PHIÊN HÔM NAY" : "📊 XÁC SUẤT CHẠM GIÁ PHIÊN TỚI";
+  const srcNote = isIntra
+    ? "Cập nhật trực tiếp theo giá khớp, biên độ đã đi qua, khối lượng, VN-Index & thời gian còn lại hôm nay"
+    : (nr.stgcn_fused
+      ? "Kết hợp lịch sử khớp lệnh, dòng tiền, thanh khoản & sổ lệnh 3 mức nhiều phút gần nhất"
+      : "Kết hợp lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền & thanh khoản thị trường");
+
+  const intraChipsHtml = hasTrades
+    ? `<span class="fc-reach-chip chip-cur">Giá hiện tại: <b>${plain(nr.current_price)}đ</b></span>
+       ${(nr.day_low != null && nr.day_high != null) ? `<span class="fc-reach-chip chip-seen">Đã đi qua: <b>${plain(nr.day_low)} – ${plain(nr.day_high)}đ</b></span>` : ""}`
+    : "";
+  const flrExtra = (hasTrades && nr.floor_already_touched) ? " · đã chạm" : "";
+  const clExtra = (hasTrades && nr.ceil_already_touched) ? " · đã chạm" : "";
+  const refChipLbl = isIntra ? `Chạm lại TC (${plain(nr.ref_price)})` : (nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất");
+  const refChipVal = isIntra ? `${nr.ref_touch_pct}%` : `${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)`;
+  const closeLbl = isIntra ? "Đóng cửa hôm nay" : "Đóng cửa";
+  const closeMedLbl = isIntra ? "Đóng cửa hôm nay dự kiến" : "Đóng cửa dự kiến";
+  const footHint = isIntra
+    ? "💡 Vạch xanh dương dưới trục là vùng <b>đã đi qua hôm nay</b> • Đường xanh sáng là <b>giá hiện tại</b> • Rê chuột vào cột xem xác suất khớp LO phần còn lại."
+    : "💡 Rê chuột hoặc chạm vào từng cột để xem xác suất khớp lệnh LO • Bấm hoặc rê giữ 5 giây vào <b>cột vàng</b> để xem giải thích mốc tham chiếu.";
 
   return `<div class="fc-reach-box ${tone}" data-reach-root="1">
     <div class="fc-reach-head">
       <div class="fc-reach-title-wrap">
-        <span data-help="fc-reach" tabindex="0" style="cursor:pointer;">📊 XÁC SUẤT CHẠM GIÁ PHIÊN TỚI <span class="help-dot" aria-hidden="true">?</span></span>
+        <span data-help="fc-reach" tabindex="0" style="cursor:pointer;">${titleTxt} <span class="help-dot" aria-hidden="true">?</span></span>
+        ${livePillHtml}
         <span class="fc-reach-skew ${tone}">${escapeHtml(nr.skew_vi || "")}</span>
       </div>
       <div class="fc-reach-tabs">
@@ -3933,16 +4057,17 @@ function renderNextDayReachCard(nr, plain) {
       </div>
     </div>
     <div class="fc-reach-stats">
-      <span class="fc-reach-chip chip-flr">Sàn (${plain(nr.floor_price)}): <b>${nr.floor_touch_pct}%</b></span>
-      <span class="fc-reach-chip chip-core">Dễ chạm ≥50%: <b>${c50Txt}</b></span>
-      <span class="fc-reach-chip chip-mode" data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;">${nr.mode_price === nr.ref_price ? "Chạm lại tham chiếu" : "Đỉnh xác suất"}: <b>${plain(nr.mode_price)}đ (${nr.mode_touch_pct}%)</b> <span class="help-dot" aria-hidden="true">?</span></span>
-      <span class="fc-reach-chip">Đóng cửa dự kiến: <b>${plain(nr.close_median_price)}đ</b></span>
-      ${(nr.close_down_pct != null && nr.close_up_pct != null) ? `<span class="fc-reach-chip" data-help="fc-reach-close-split" tabindex="0" style="cursor:pointer;">Đóng cửa: <b style="color:#f87171">Đỏ ${nr.close_down_pct}%</b> • <b style="color:#facc15">Vàng ${nr.close_flat_pct ?? 0}%</b> • <b style="color:#4ade80">Xanh ${nr.close_up_pct}%</b> <span class="help-dot" aria-hidden="true">?</span></span>` : ""}
-      <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%</b></span>
+      ${intraChipsHtml}
+      <span class="fc-reach-chip chip-flr">Sàn (${plain(nr.floor_price)}): <b>${nr.floor_touch_pct}%${flrExtra}</b></span>
+      <span class="fc-reach-chip chip-core">${isIntra ? "Dễ chạm ≥50% (còn lại)" : "Dễ chạm ≥50%"}: <b>${c50Txt}</b></span>
+      <span class="fc-reach-chip chip-mode" data-help="fc-reach-ref" tabindex="0" style="cursor:pointer;">${refChipLbl}: <b>${refChipVal}</b> <span class="help-dot" aria-hidden="true">?</span></span>
+      <span class="fc-reach-chip">${closeMedLbl}: <b>${plain(nr.close_median_price)}đ</b></span>
+      ${(nr.close_down_pct != null && nr.close_up_pct != null) ? `<span class="fc-reach-chip" data-help="fc-reach-close-split" tabindex="0" style="cursor:pointer;">${closeLbl}: <b style="color:#f87171">Đỏ ${nr.close_down_pct}%</b> • <b style="color:#facc15">Vàng ${nr.close_flat_pct ?? 0}%</b> • <b style="color:#4ade80">Xanh ${nr.close_up_pct}%</b> <span class="help-dot" aria-hidden="true">?</span></span>` : ""}
+      <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%${clExtra}</b></span>
     </div>
     <div class="fc-reach-view-chart">
       <div class="fc-reach-svg-wrap">
-        <svg class="fc-reach-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ xác suất chạm giá phiên tới">
+        <svg class="fc-reach-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${isIntra ? "Biểu đồ xác suất chạm giá phiên hôm nay" : "Biểu đồ xác suất chạm giá phiên tới"}">
           <defs>
             <linearGradient id="reachGradDn" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#ef4444" stop-opacity="0.42"/>
@@ -3957,19 +4082,21 @@ function renderNextDayReachCard(nr, plain) {
           </defs>
           ${gridSvg}
           ${dnArea}${upArea}${curveLine}
+          ${seenBandSvg}
           ${refLineSvg}
           ${barsSvg}
+          ${curLineSvg}
           ${mkPinsSvg}
         </svg>
       </div>
-      <div class="fc-reach-inspector" data-reach-insp="1">${_fmtReachInspHtml(bars[modeIdx], nr.ref_price, plain)}</div>
+      <div class="fc-reach-inspector" data-reach-insp="1">${_fmtReachInspHtml(bars[defaultIdx], nr, plain)}</div>
     </div>
     <div class="fc-reach-view-table" style="display:none;">
       <div class="fc-reach-table">${tableRowsHtml}</div>
     </div>
     ${markerChipsHtml}
     <div class="fc-reach-foot">
-      <span>💡 Rê chuột hoặc chạm vào từng cột để xem xác suất khớp lệnh LO • Bấm hoặc rê giữ 5 giây vào <b>cột vàng</b> để xem giải thích mốc tham chiếu.</span>
+      <span>${footHint}</span>
       <span>${escapeHtml(srcNote)}</span>
     </div>
   </div>`;
@@ -3984,7 +4111,7 @@ function wireNextDayReachCard(rootEl, nr, plain) {
     const bar = nr.bars[idx];
     if (!bar) return;
     hits.forEach(el => el.classList.toggle("is-active", Number(el.dataset.reachIdx) === idx));
-    if (insp) insp.innerHTML = _fmtReachInspHtml(bar, nr.ref_price, plain);
+    if (insp) insp.innerHTML = _fmtReachInspHtml(bar, nr, plain);
   };
   hits.forEach(el => {
     const idx = Number(el.dataset.reachIdx);
