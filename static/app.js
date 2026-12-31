@@ -963,7 +963,8 @@ function renderStockDetail(data) {
         fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
         fcEl.style.display = (pills.length || dirHtml || reachHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
         if (reachHtml && nr) {
-          wireNextDayReachCard(fcEl, nr, plain);
+          fc._activeReach = nr;
+          wireNextDayReachCard(fcEl, nr, plain, fc);
         }
       } else {
         fcEl.style.display = "none";
@@ -3079,7 +3080,7 @@ function renderNews(data) {
             <div class="help-tip"><b>Cách dùng:</b> Gần vùng này thường khó tăng tiếp — rất hợp để cân nhắc chốt lời dần.</div>`
         };
       case "fc-reach-close-split": {
-        const nr = fc && fc.next_day_reach;
+        const nr = fc && (fc._activeReach || fc.next_day_reach);
         const isIntra = nr && nr.session_mode === "intraday";
         const dn = nr && nr.close_down_pct != null ? Number(nr.close_down_pct).toFixed(1) : "--";
         const fl = nr && nr.close_flat_pct != null ? Number(nr.close_flat_pct).toFixed(1) : "--";
@@ -3099,7 +3100,7 @@ function renderNews(data) {
         };
       }
       case "fc-reach-ref": {
-        const nr = fc && fc.next_day_reach;
+        const nr = fc && (fc._activeReach || fc.next_day_reach);
         const isIntra = nr && nr.session_mode === "intraday";
         const refPx = nr ? fmtVnd(nr.ref_price) : "giá tham chiếu";
         const curPx = nr && nr.current_price ? fmtVnd(nr.current_price) : "";
@@ -3127,7 +3128,7 @@ function renderNews(data) {
         };
       }
       case "fc-reach": {
-        const nr = fc && fc.next_day_reach;
+        const nr = fc && (fc._activeReach || fc.next_day_reach);
         const isIntra = nr && nr.session_mode === "intraday";
         const flrTxt = nr ? `<b>${fmtVnd(nr.floor_price)}</b> (${nr.floor_touch_pct}%)` : "giá sàn";
         const clTxt = nr ? `<b>${fmtVnd(nr.ceiling_price)}</b> (${nr.ceil_touch_pct}%)` : "giá trần";
@@ -3863,10 +3864,15 @@ function _fmtReachInspHtml(bar, nr, plain) {
   `;
 }
 
-function renderNextDayReachCard(nr, plain) {
-  const bars = nr.bars || [];
+function renderNextDayReachCard(nr, plain, opts) {
+  const o = opts || {};
+  const hasNextPreview = Boolean(o.hasNextPreview != null ? o.hasNextPreview : (nr && nr.session_mode === "intraday" && nr.next_session_preview && Array.isArray(nr.next_session_preview.bars) && nr.next_session_preview.bars.length >= 3));
+  const sessionTab = o.sessionTab || "today";
+  const viewMode = o.viewMode || "chart";
+  const bars = (nr && nr.bars) || [];
   if (!bars.length) return "";
   const isIntra = nr.session_mode === "intraday";
+  const isPreview = Boolean(!isIntra && nr.is_intraday_preview);
   const hasTrades = Boolean(isIntra && nr.has_today_trades);
   const tone = nr.skew_tone === "up" ? "tone-up" : (nr.skew_tone === "down" ? "tone-down" : "tone-neutral");
 
@@ -4031,13 +4037,17 @@ function renderNextDayReachCard(nr, plain) {
   const phaseCls = nr.session_phase === "LUNCH" ? " phase-lunch" : (nr.session_phase === "ATC" ? " phase-atc" : "");
   const livePillHtml = isIntra
     ? `<span class="fc-reach-live-pill${phaseCls}"><span class="fc-reach-live-dot"></span>${escapeHtml(nr.session_phase_vi || "Đang trong phiên")}</span>`
-    : "";
+    : (isPreview
+      ? `<span class="fc-reach-preview-pill">Tạm tính theo giá hiện tại</span>`
+      : "");
   const titleTxt = isIntra ? "📊 XÁC SUẤT CHẠM GIÁ PHIÊN HÔM NAY" : "📊 XÁC SUẤT CHẠM GIÁ PHIÊN TỚI";
   const srcNote = isIntra
     ? "Cập nhật trực tiếp theo giá khớp, biên độ đã đi qua, khối lượng, VN-Index & thời gian còn lại hôm nay"
-    : (nr.stgcn_fused
-      ? "Kết hợp lịch sử khớp lệnh, dòng tiền, thanh khoản & sổ lệnh 3 mức nhiều phút gần nhất"
-      : "Kết hợp lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền & thanh khoản thị trường");
+    : (isPreview
+      ? "Ước tính cho phiên tới dựa trên giá khớp hiện tại; sẽ chốt lại chính xác khi hết phiên hôm nay"
+      : (nr.stgcn_fused
+        ? "Kết hợp lịch sử khớp lệnh, dòng tiền, thanh khoản & sổ lệnh 3 mức nhiều phút gần nhất"
+        : "Kết hợp lịch sử khớp lệnh, vùng kẹp hàng, dòng tiền & thanh khoản thị trường"));
 
   const intraChipsHtml = hasTrades
     ? `<span class="fc-reach-chip chip-cur">Giá hiện tại: <b>${plain(nr.current_price)}đ</b></span>
@@ -4060,9 +4070,15 @@ function renderNextDayReachCard(nr, plain) {
         ${livePillHtml}
         <span class="fc-reach-skew ${tone}">${escapeHtml(nr.skew_vi || "")}</span>
       </div>
-      <div class="fc-reach-tabs">
-        <button type="button" class="fc-reach-tab active" data-reach-mode="chart">Biểu đồ ngang</button>
-        <button type="button" class="fc-reach-tab" data-reach-mode="table">Bảng mức giá</button>
+      <div class="fc-reach-controls">
+        ${hasNextPreview ? `<div class="fc-reach-tabs fc-reach-session-tabs" role="tablist" aria-label="Chọn phiên dự báo">
+          <button type="button" class="fc-reach-tab${sessionTab !== "next" ? " active" : ""}" data-reach-session="today">Phiên hôm nay</button>
+          <button type="button" class="fc-reach-tab${sessionTab === "next" ? " active" : ""}" data-reach-session="next">Phiên tới</button>
+        </div>` : ""}
+        <div class="fc-reach-tabs">
+          <button type="button" class="fc-reach-tab${viewMode === "chart" ? " active" : ""}" data-reach-mode="chart">Biểu đồ ngang</button>
+          <button type="button" class="fc-reach-tab${viewMode === "table" ? " active" : ""}" data-reach-mode="table">Bảng mức giá</button>
+        </div>
       </div>
     </div>
     <div class="fc-reach-stats">
@@ -4074,7 +4090,7 @@ function renderNextDayReachCard(nr, plain) {
       ${(nr.close_down_pct != null && nr.close_up_pct != null) ? `<span class="fc-reach-chip" data-help="fc-reach-close-split" tabindex="0" style="cursor:pointer;">${closeLbl}: <b style="color:#f87171">Đỏ ${nr.close_down_pct}%</b> • <b style="color:#facc15">Vàng ${nr.close_flat_pct ?? 0}%</b> • <b style="color:#4ade80">Xanh ${nr.close_up_pct}%</b> <span class="help-dot" aria-hidden="true">?</span></span>` : ""}
       <span class="fc-reach-chip chip-cl">Trần (${plain(nr.ceiling_price)}): <b>${nr.ceil_touch_pct}%${clExtra}</b></span>
     </div>
-    <div class="fc-reach-view-chart">
+    <div class="fc-reach-view-chart"${viewMode === "table" ? ' style="display:none;"' : ""}>
       <div class="fc-reach-svg-wrap">
         <svg class="fc-reach-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${isIntra ? "Biểu đồ xác suất chạm giá phiên hôm nay" : "Biểu đồ xác suất chạm giá phiên tới"}">
           <defs>
@@ -4101,7 +4117,7 @@ function renderNextDayReachCard(nr, plain) {
       </div>
       <div class="fc-reach-inspector" data-reach-insp="1">${_fmtReachInspHtml(bars[defaultIdx], nr, plain)}</div>
     </div>
-    <div class="fc-reach-view-table" style="display:none;">
+    <div class="fc-reach-view-table"${viewMode === "table" ? "" : ' style="display:none;"'}>
       <div class="fc-reach-table">${tableRowsHtml}</div>
     </div>
     ${markerChipsHtml}
@@ -4112,16 +4128,20 @@ function renderNextDayReachCard(nr, plain) {
   </div>`;
 }
 
-function wireNextDayReachCard(rootEl, nr, plain) {
+function wireNextDayReachCard(rootEl, rootNr, plain, fcRef, state) {
+  const st = state || { sessionTab: "today", viewMode: "chart" };
+  const hasNextPreview = Boolean(rootNr && rootNr.session_mode === "intraday" && rootNr.next_session_preview && Array.isArray(rootNr.next_session_preview.bars) && rootNr.next_session_preview.bars.length >= 3);
+  const activeNr = (hasNextPreview && st.sessionTab === "next") ? rootNr.next_session_preview : rootNr;
+  if (fcRef) fcRef._activeReach = activeNr;
   const box = rootEl.querySelector('[data-reach-root="1"]');
-  if (!box || !nr || !Array.isArray(nr.bars)) return;
+  if (!box || !activeNr || !Array.isArray(activeNr.bars)) return;
   const insp = box.querySelector('[data-reach-insp="1"]');
   const hits = Array.from(box.querySelectorAll(".fc-reach-bar-hit"));
   const setActive = (idx) => {
-    const bar = nr.bars[idx];
+    const bar = activeNr.bars[idx];
     if (!bar) return;
     hits.forEach(el => el.classList.toggle("is-active", Number(el.dataset.reachIdx) === idx));
-    if (insp) insp.innerHTML = _fmtReachInspHtml(bar, nr, plain);
+    if (insp) insp.innerHTML = _fmtReachInspHtml(bar, activeNr, plain);
   };
   hits.forEach(el => {
     const idx = Number(el.dataset.reachIdx);
@@ -4130,13 +4150,30 @@ function wireNextDayReachCard(rootEl, nr, plain) {
   });
   const chartView = box.querySelector(".fc-reach-view-chart");
   const tableView = box.querySelector(".fc-reach-view-table");
-  box.querySelectorAll(".fc-reach-tab").forEach(btn => {
+  box.querySelectorAll(".fc-reach-tab[data-reach-mode]").forEach(btn => {
     btn.addEventListener("click", () => {
       const mode = btn.dataset.reachMode;
-      box.querySelectorAll(".fc-reach-tab").forEach(b => b.classList.toggle("active", b === btn));
+      st.viewMode = mode;
+      box.querySelectorAll(".fc-reach-tab[data-reach-mode]").forEach(b => b.classList.toggle("active", b === btn));
       if (chartView) chartView.style.display = mode === "chart" ? "" : "none";
       if (tableView) tableView.style.display = mode === "table" ? "" : "none";
     });
   });
+  if (hasNextPreview) {
+    box.querySelectorAll(".fc-reach-tab[data-reach-session]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextTab = btn.dataset.reachSession === "next" ? "next" : "today";
+        if (nextTab === st.sessionTab) return;
+        st.sessionTab = nextTab;
+        const targetNr = nextTab === "next" ? rootNr.next_session_preview : rootNr;
+        box.outerHTML = renderNextDayReachCard(targetNr, plain, {
+          hasNextPreview: true,
+          sessionTab: nextTab,
+          viewMode: st.viewMode,
+        });
+        wireNextDayReachCard(rootEl, rootNr, plain, fcRef, st);
+      });
+    });
+  }
 }
 
