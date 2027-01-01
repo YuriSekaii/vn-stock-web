@@ -201,12 +201,18 @@
         <div class="input-wrapper">
           <input type="text" id="username" placeholder="Nhập tên tài khoản..." required autofocus autocomplete="username">
         </div>
-        <div class="field-hint">Chế độ khách đã tắt. Mọi truy cập đều yêu cầu tài khoản riêng.</div>
+        <div class="field-hint">Chế độ khách đã tắt. Mọi truy cập đều yêu cầu tài khoản riêng và mã mời hệ thống.</div>
       </div>
       <div class="form-group">
-        <label for="password">Mật Khẩu Truy Cập</label>
+        <label for="password">Mật Khẩu Tài Khoản</label>
         <div class="input-wrapper">
-          <input type="password" id="password" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
+          <input type="password" id="password" placeholder="Nhập mật khẩu tài khoản..." required autocomplete="current-password">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="login-invite">Mã Mời Hệ Thống</label>
+        <div class="input-wrapper">
+          <input type="password" id="login-invite" placeholder="Nhập mã mời truy cập..." required>
         </div>
       </div>
       <button type="submit" id="btn-submit" class="btn-submit">Vào Hệ Thống</button>
@@ -241,6 +247,7 @@
     const tabRegister = document.getElementById('tab-register');
     const userInput = document.getElementById('username');
     const pwdInput = document.getElementById('password');
+    const loginInviteInput = document.getElementById('login-invite');
     const errorBox = document.getElementById('error-box');
     const submitBtn = document.getElementById('btn-submit');
     const regBtn = document.getElementById('btn-register');
@@ -298,7 +305,11 @@
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: uname, password: pwdInput.value })
+          body: JSON.stringify({
+            username: uname,
+            password: pwdInput.value,
+            invite_code: loginInviteInput.value
+          })
         });
         const data = await res.json();
         await completeAuth(res.ok ? data : { detail: data.detail }, submitBtn, 'Vào Hệ Thống');
