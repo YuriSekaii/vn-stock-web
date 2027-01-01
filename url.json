@@ -1,12 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://fresh-teachers-institute-hope.trycloudflare.com",
-  "lhr": "https://43d95ed2017107.app.lhr.life",
+  "lhr": "https://f3e720653f602c.app.lhr.life",
   "backups": [
     "https://fresh-teachers-institute-hope.trycloudflare.com",
-    "https://43d95ed2017107.app.lhr.life"
+    "https://f3e720653f602c.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V29",
-  "updated_at": "2027-01-02 00:42:15"
+  "updated_at": "2027-01-02 01:02:14"
 }
