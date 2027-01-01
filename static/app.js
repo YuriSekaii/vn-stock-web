@@ -51,7 +51,7 @@ function saveQuickList(list) {
   } catch (err) {
     showToast("Trình duyệt không cho lưu danh sách (chế độ ẩn danh?)");
   }
-  if (currentUser && !currentUser.is_guest) {
+  if (currentUser && currentUser.username) {
     fetch("/api/quicklist", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -63,29 +63,34 @@ function saveQuickList(list) {
 async function initUserSession({ skipWatchlist = false } = {}) {
   try {
     const res = await fetch("/api/me");
+    if (res.status === 401) {
+      if (window.redirectToLogin) window.redirectToLogin();
+      else window.location.href = window.getLoginUrl ? window.getLoginUrl() : (APP_PREFIX ? (APP_PREFIX + "/login") : "/login");
+      return;
+    }
     if (!res.ok) return;
     currentUser = await res.json();
+    if (!currentUser || !currentUser.username) {
+      if (window.redirectToLogin) window.redirectToLogin();
+      return;
+    }
     const pill = document.getElementById("user-account-pill");
     if (pill) {
       pill.style.display = "inline-flex";
-      pill.textContent = currentUser.is_guest ? "👤 Khách" : `👤 ${currentUser.display_name || currentUser.username}`;
-      pill.title = currentUser.is_guest
-        ? "Chế độ khách — đăng xuất để đăng nhập tài khoản riêng đồng bộ nhiều máy"
-        : `Tài khoản riêng ${currentUser.username} (bấm để đổi mật khẩu)`;
+      pill.textContent = `👤 ${currentUser.display_name || currentUser.username}`;
+      pill.title = `Tài khoản riêng ${currentUser.username} (bấm để đổi mật khẩu)`;
     }
-    if (!currentUser.is_guest) {
-      const qr = await fetch("/api/quicklist");
-      if (qr.ok) {
-        const qd = await qr.json();
-        const remote = Array.isArray(qd.symbols) ? qd.symbols : [];
-        if (remote.length > 0) {
-          localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(remote));
-          updateStarButton();
-          if (!skipWatchlist) loadWatchlist();
-        } else {
-          const local = getSavedQuickList();
-          if (local.length > 0) saveQuickList(local);
-        }
+    const qr = await fetch("/api/quicklist");
+    if (qr.ok) {
+      const qd = await qr.json();
+      const remote = Array.isArray(qd.symbols) ? qd.symbols : [];
+      if (remote.length > 0) {
+        localStorage.setItem(QUICK_LIST_KEY, JSON.stringify(remote));
+        updateStarButton();
+        if (!skipWatchlist) loadWatchlist();
+      } else {
+        const local = getSavedQuickList();
+        if (local.length > 0) saveQuickList(local);
       }
     }
   } catch (err) {
@@ -100,13 +105,11 @@ function initAccountDialog() {
   const saveBtn = document.getElementById("account-save-pwd");
   if (!pill || !dlg) return;
   pill.addEventListener("click", () => {
-    if (!currentUser) return;
-    const isGuest = !!currentUser.is_guest;
-    safeSetText("account-dialog-title", isGuest ? "👤 Chế độ khách" : `👤 Tài khoản: ${currentUser.username}`);
-    safeSetText("account-dialog-info", isGuest
-      ? "Bạn đang dùng chế độ khách. Hãy Đăng Xuất rồi đăng nhập hoặc tạo tài khoản riêng để danh mục và Bấm Nhanh được bảo mật & đồng bộ giữa các máy."
-      : "Danh mục đang giữ, kế hoạch xử lý lỗ và Bấm Nhanh của bạn được lưu riêng và tự đồng bộ trên mọi máy đăng nhập tài khoản này.");
-    safeSetDisplay("account-pwd-section", isGuest ? "none" : "block");
+    if (!currentUser || !currentUser.username) return;
+    safeSetText("account-dialog-title", `👤 Tài khoản: ${currentUser.username}`);
+    safeSetText("account-dialog-info",
+      "Danh mục đang giữ, kế hoạch xử lý lỗ và Bấm Nhanh của bạn được lưu riêng và tự đồng bộ trên mọi máy đăng nhập tài khoản này.");
+    safeSetDisplay("account-pwd-section", "block");
     dlg.style.display = "block";
   });
   if (closeBtn) closeBtn.addEventListener("click", () => { dlg.style.display = "none"; });
@@ -173,11 +176,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
   const logoutBtn = document.getElementById("btn-logout");
-  if (logoutBtn && window.IS_STATIC_HOST) {
+  if (logoutBtn) {
     logoutBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      window.clearAuthToken();
-      window.location.href = window.getLoginUrl();
+      if (window.clearAuthToken) window.clearAuthToken();
+      if (window.IS_STATIC_HOST) {
+        e.preventDefault();
+        window.location.href = window.getLoginUrl();
+      }
     });
   }
   const migrateBtn = document.getElementById("btn-open-stable-web");

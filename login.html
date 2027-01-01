@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   
-  <script src="static/backend.js?v=20261218_v1"></script>
+  <script src="static/backend.js?v=20270101_v2"></script>
 
   <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=2">
   <link rel="alternate icon" type="image/x-icon" href="static/favicon.ico?v=2">
@@ -186,7 +186,7 @@
       </svg>
     </div>
     <h1>Cố Vấn Chứng Khoán AI</h1>
-    <div class="subtitle">Bảng Điện SSI iBoard • Hệ Thống Tư Vấn Định Lượng V9</div>
+    <div class="subtitle">Bảng Điện SSI iBoard • Chỉ Dành Cho Tài Khoản Riêng</div>
 
     <div class="auth-tabs">
       <button type="button" class="auth-tab active" id="tab-login">🔑 Đăng Nhập</button>
@@ -199,14 +199,14 @@
       <div class="form-group">
         <label for="username">Tên Tài Khoản</label>
         <div class="input-wrapper">
-          <input type="text" id="username" placeholder="vd: yurisekaii (để trống nếu dùng chế độ khách)" autocomplete="username">
+          <input type="text" id="username" placeholder="Nhập tên tài khoản..." required autofocus autocomplete="username">
         </div>
-        <div class="field-hint">Đăng nhập cùng tài khoản trên nhiều máy để đồng bộ riêng danh mục &amp; Bấm Nhanh.</div>
+        <div class="field-hint">Chế độ khách đã tắt. Mọi truy cập đều yêu cầu tài khoản riêng.</div>
       </div>
       <div class="form-group">
         <label for="password">Mật Khẩu Truy Cập</label>
         <div class="input-wrapper">
-          <input type="password" id="password" placeholder="Nhập mật khẩu..." required autofocus autocomplete="current-password">
+          <input type="password" id="password" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
         </div>
       </div>
       <button type="submit" id="btn-submit" class="btn-submit">Vào Hệ Thống</button>
@@ -215,7 +215,7 @@
     <form id="register-form" style="display: none;">
       <div class="form-group">
         <label for="reg-username">Tên Tài Khoản Riêng</label>
-        <input type="text" id="reg-username" placeholder="vd: me_phu (2–24 ký tự a-z, 0-9, _)" required autocomplete="username">
+        <input type="text" id="reg-username" placeholder="2–24 ký tự a-z, 0-9, _" required autocomplete="username">
       </div>
       <div class="form-group">
         <label for="reg-password">Mật Khẩu Riêng (tối thiểu 6 ký tự)</label>
@@ -223,8 +223,8 @@
       </div>
       <div class="form-group">
         <label for="reg-invite">Mã Mời Hệ Thống</label>
-        <input type="password" id="reg-invite" placeholder="Nhập mật khẩu truy cập chung..." required>
-        <div class="field-hint">Mã mời giúp chỉ người được chia sẻ mới có thể tạo tài khoản riêng trên máy chủ này.</div>
+        <input type="password" id="reg-invite" placeholder="Nhập mã mời từ quản trị viên..." required>
+        <div class="field-hint">Mã mời riêng do quản trị viên cấp để tạo tài khoản trên máy chủ này.</div>
       </div>
       <button type="submit" id="btn-register" class="btn-submit">Tạo Tài Khoản &amp; Đăng Nhập</button>
     </form>
@@ -256,9 +256,15 @@
     tabLogin.addEventListener('click', () => setMode('login'));
     tabRegister.addEventListener('click', () => setMode('register'));
 
-    // If already authenticated on GitHub Pages static shell, go straight to app
+    // Verify cached user token with backend before auto-redirecting on GitHub Pages
     if (window.IS_STATIC_HOST && window.getAuthToken()) {
-      window.location.href = window.getHomeUrl();
+      fetch('/api/me').then((res) => {
+        if (res.ok) {
+          window.location.href = window.getHomeUrl();
+        } else if (window.clearAuthToken) {
+          window.clearAuthToken();
+        }
+      }).catch(() => {});
     }
 
     async function completeAuth(data, btn, fallbackLabel) {
@@ -279,13 +285,20 @@
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorBox.style.display = 'none';
+      const uname = userInput.value.trim();
+      if (!uname) {
+        errorBox.textContent = 'Vui lòng nhập tên tài khoản của bạn.';
+        errorBox.style.display = 'block';
+        userInput.focus();
+        return;
+      }
       submitBtn.disabled = true;
       submitBtn.textContent = 'Đang xác thực...';
       try {
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: userInput.value.trim() || null, password: pwdInput.value })
+          body: JSON.stringify({ username: uname, password: pwdInput.value })
         });
         const data = await res.json();
         await completeAuth(res.ok ? data : { detail: data.detail }, submitBtn, 'Vào Hệ Thống');

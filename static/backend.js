@@ -51,14 +51,34 @@
     }
   } catch (e) {}
 
+  window.isUserAccountToken = function (tok) {
+    return typeof tok === "string" && tok.startsWith("u2.");
+  };
   window.getAuthToken = function () {
-    try { return localStorage.getItem(AUTH_TOKEN_KEY) || ""; } catch (e) { return ""; }
+    try {
+      const tok = localStorage.getItem(AUTH_TOKEN_KEY) || "";
+      if (tok && !window.isUserAccountToken(tok)) {
+        // Force-logout any legacy guest or pre-u2 session token stored in localStorage
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        return "";
+      }
+      return tok;
+    } catch (e) { return ""; }
   };
   window.setAuthToken = function (tok) {
-    try { if (tok) localStorage.setItem(AUTH_TOKEN_KEY, String(tok)); } catch (e) {}
+    try {
+      if (tok && window.isUserAccountToken(tok)) localStorage.setItem(AUTH_TOKEN_KEY, String(tok));
+    } catch (e) {}
   };
   window.clearAuthToken = function () {
     try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}
+  };
+  window.redirectToLogin = function () {
+    window.clearAuthToken();
+    const p = window.location.pathname || "";
+    if (!p.endsWith("/login") && !p.endsWith("/login.html") && p !== "/login") {
+      window.location.href = window.getLoginUrl();
+    }
   };
   window.getLoginUrl = function () {
     if (isStaticHost) return "login.html";
@@ -233,10 +253,18 @@
     return next;
   }
 
+  function maybeHandleUnauthorized(input, res) {
+    if (res && res.status === 401 && typeof input === "string" && !input.startsWith("/api/auth")) {
+      window.redirectToLogin();
+    }
+    return res;
+  }
+
   window.fetch = async function (input, init) {
     if (typeof input === "string" && input.startsWith("/api/")) {
       if (!isStaticHost) {
-        return _origFetch(appPrefix ? (appPrefix + input) : input, init);
+        const res = await _origFetch(appPrefix ? (appPrefix + input) : input, init);
+        return maybeHandleUnauthorized(input, res);
       }
       await window.BACKEND_READY;
       const reqInit = withBearerHeaders(init);
@@ -246,7 +274,7 @@
         if (res.status >= 502 && res.status <= 504) {
           throw new Error("Gateway " + res.status);
         }
-        return res;
+        return maybeHandleUnauthorized(input, res);
       } catch (err) {
         if (reqInit && reqInit.signal && reqInit.signal.aborted) throw err;
         const bks = backupUrls.length ? backupUrls : await fetchBackupUrls();
@@ -258,7 +286,7 @@
             activeBase = alt;
             activeMode = labelForBase(alt);
             updateRoutePill();
-            return res2;
+            return maybeHandleUnauthorized(input, res2);
           } catch (e2) {}
         }
         throw err;
