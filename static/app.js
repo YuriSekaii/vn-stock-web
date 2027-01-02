@@ -8,6 +8,7 @@ const APP_PREFIX = window.APP_PREFIX || (window.location.pathname.startsWith('/v
 let currentTicker = "SSI";
 let currentDate = "";
 let currentStockData = null;
+let activeStockPlanTab = null;
 let stockLoadSeq = 0;
 let stockAbortCtrl = null;
 let watchlistLoadSeq = 0;
@@ -537,9 +538,10 @@ function initHoldingDialog() {
   });
 }
 
-function selectTicker(symbol) {
+function selectTicker(symbol, opts = {}) {
   closeJobStream();
   currentTicker = symbol.toUpperCase();
+  activeStockPlanTab = (opts && opts.planTab && opts.planTab !== "current") ? opts.planTab : null;
   document.querySelectorAll(".stock-pill").forEach(p => {
     p.classList.toggle("active", p.getAttribute("data-symbol") === currentTicker);
   });
@@ -547,6 +549,65 @@ function selectTicker(symbol) {
   safeSetText("header-price-change", "Đang tải...");
   updateStarButton();
   loadStockDetail(currentTicker);
+}
+
+function getEffectiveStockView(rawData) {
+  if (!rawData || !rawData.advice || rawData.advice.has_position) return rawData;
+  const tabPlans = rawData.advice.active_tab_plans;
+  if (!tabPlans || !activeStockPlanTab || !tabPlans[activeStockPlanTab]) return rawData;
+  const tp = tabPlans[activeStockPlanTab];
+  const baseAdv = rawData.advice;
+  const advCopy = {
+    ...baseAdv,
+    action: tp.action || baseAdv.action,
+    recommended_position_pct: tp.allocation_pct ?? baseAdv.recommended_position_pct,
+    buy_zone_min: tp.buy_zone_min || baseAdv.buy_zone_min,
+    buy_zone_max: tp.buy_zone_max || baseAdv.buy_zone_max,
+    sell_target_min: tp.sell_target_min || baseAdv.sell_target_min,
+    sell_target_max: tp.sell_target_max || baseAdv.sell_target_max,
+    stop_loss_price: tp.stop_loss_price || 0,
+    expected_holding_days: tp.expected_holding_days || baseAdv.expected_holding_days,
+    orders: Array.isArray(tp.orders) && tp.orders.length ? tp.orders : baseAdv.orders,
+    order_placeable: true,
+    _activePlanTab: tp.tab_key,
+    _activePlanMeta: tp,
+  };
+  if (tp.reason_vi) {
+    advCopy.cycle_summary_vi = tp.reason_vi;
+    const plain = v => Number(v || 0).toLocaleString("vi-VN");
+    const holdD = tp.expected_holding_days || 7;
+    const waitD = tp.order_valid_sessions || 2;
+    const stopTxt = tp.stop_loss_price > 0 ? ` Cắt lỗ nếu đóng cửa từ ${plain(tp.stop_loss_price)}đ trở xuống (-5%).` : "";
+    const sellSigTxt = tp.sell_signal_exit_pct ? ` Sau T+2.5, nếu Bán Ngay từ ${tp.sell_signal_exit_pct}% trở lên thì chủ động hạ dần lệnh LO bán về sát giá tham chiếu.` : "";
+    advCopy.advice_bullets_vi = [
+      `Kế hoạch theo tab "${tp.tab_label_vi}": ${tp.reason_vi}`,
+      `Đặt lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (tỷ trọng ${tp.allocation_pct}% vốn, hiệu lực ${waitD} phiên). Khớp thì kê bán chốt lời nhanh ở ${plain(tp.sell_target_min)}đ.${stopTxt}`,
+      `Giữ tối đa ${holdD} phiên; quá hạn chưa khớp mục tiêu bán thì bán đóng cửa.${sellSigTxt}`,
+    ];
+    if (baseAdv.now_signal && typeof baseAdv.now_signal === "object") {
+      advCopy.now_signal = {
+        ...baseAdv.now_signal,
+        verdict_vi: `Đang xem kế hoạch "${tp.tab_label_vi}": kê lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (hiệu lực ${waitD} phiên), chốt lời nhanh ${plain(tp.sell_target_min)}đ, giữ tối đa ${holdD} phiên.`,
+      };
+    }
+  }
+  if (baseAdv.price_forecast && typeof baseAdv.price_forecast === "object") {
+    const fcCopy = { ...baseAdv.price_forecast };
+    if (fcCopy.next_day_reach && typeof fcCopy.next_day_reach === "object") {
+      const nrCopy = { ...fcCopy.next_day_reach };
+      if (Array.isArray(tp.order_markers)) nrCopy.order_markers = tp.order_markers;
+      if (nrCopy.reach_30m && Array.isArray(tp.reach_30m_order_markers)) {
+        nrCopy.reach_30m = { ...nrCopy.reach_30m, order_markers: tp.reach_30m_order_markers };
+        fcCopy.reach_30m = nrCopy.reach_30m;
+      }
+      if (nrCopy.next_session_preview && Array.isArray(tp.next_preview_order_markers)) {
+        nrCopy.next_session_preview = { ...nrCopy.next_session_preview, order_markers: tp.next_preview_order_markers };
+      }
+      fcCopy.next_day_reach = nrCopy;
+    }
+    advCopy.price_forecast = fcCopy;
+  }
+  return { ...rawData, advice: advCopy };
 }
 
 async function loadStockDetail(ticker, forceRefresh = false, autoTrigger = true) {
@@ -567,7 +628,7 @@ async function loadStockDetail(ticker, forceRefresh = false, autoTrigger = true)
     if (seq !== stockLoadSeq) return;
     currentStockData = data;
     renderStockDetail(data);
-    renderPlotlyChart(data);
+    renderPlotlyChart(getEffectiveStockView(data));
 
     if (data.needs_ai && data.job_id) {
       showToast(`🤖 Đã kích hoạt Antigravity AI Agent phân tích chuyên sâu cho mã ${ticker}...`);
@@ -590,11 +651,16 @@ function showLoadingState() {
 }
 
 // ================= Render Views =================
-function renderStockDetail(data) {
-  if (!data || !data.metadata) {
-    console.warn("Invalid stock data passed to renderStockDetail:", data);
+function renderStockDetail(rawData) {
+  if (!rawData || !rawData.metadata) {
+    console.warn("Invalid stock data passed to renderStockDetail:", rawData);
     return;
   }
+  const rawTabPlans = (!rawData.advice || rawData.advice.has_position) ? null : (rawData.advice.active_tab_plans || null);
+  if (activeStockPlanTab && (!rawTabPlans || !rawTabPlans[activeStockPlanTab])) {
+    activeStockPlanTab = null;
+  }
+  const data = getEffectiveStockView(rawData);
   const meta = data.metadata || {};
   const analysis = data.analysis || {};
   const adv = data.advice;
@@ -667,6 +733,39 @@ function renderStockDetail(data) {
       convEl.innerHTML = `${escapeHtml(scoreTxt)} <span class="help-dot" aria-hidden="true">?</span>`;
     }
 
+    // Active Tab 2 / Tab 3 Plan Switcher (keeps Stock Detail & Reachability Chart 100% coherent with Ranking cards)
+    const swEl = document.getElementById("card-plan-switcher");
+    if (swEl) {
+      const tabKeys = rawTabPlans ? Object.keys(rawTabPlans) : [];
+      if (tabKeys.length > 0) {
+        const plainSw = v => Number(v || 0).toLocaleString("vi-VN");
+        const btns = [];
+        tabKeys.forEach(tk => {
+          const tp = rawTabPlans[tk];
+          const isAct = activeStockPlanTab === tk;
+          const icon = tk === "buy_signal" ? "⚡" : "✨";
+          const pxTxt = tp.buy_zone_max > 0 ? ` (${plainSw(tp.buy_zone_max)}đ → ${plainSw(tp.sell_target_min)}đ)` : "";
+          btns.push(`<button type="button" class="plan-sw-btn is-sb${isAct ? " active" : ""}" data-plan-tab="${escapeHtml(tk)}">${icon} ${escapeHtml(tp.tab_label_vi)}${pxTxt}</button>`);
+        });
+        btns.push(`<button type="button" class="plan-sw-btn${!activeStockPlanTab ? " active" : ""}" data-plan-tab="current">📊 Gom chỉnh 20p (Hiện tại)</button>`);
+        swEl.innerHTML = `<span class="plan-switcher-label">Kế hoạch đang xem:</span>${btns.join("")}`;
+        swEl.style.display = "flex";
+        swEl.querySelectorAll(".plan-sw-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const nextTab = btn.getAttribute("data-plan-tab");
+            activeStockPlanTab = (nextTab && nextTab !== "current") ? nextTab : null;
+            if (currentStockData) {
+              renderStockDetail(currentStockData);
+              renderPlotlyChart(getEffectiveStockView(currentStockData));
+            }
+          });
+        });
+      } else {
+        swEl.style.display = "none";
+        swEl.innerHTML = "";
+      }
+    }
+
     const fc = adv.price_forecast || null;
 
     // KPIs
@@ -729,8 +828,17 @@ function renderStockDetail(data) {
         sellEl.innerHTML = escapeHtml(sellMin > 0 ? fmtRange(sellMin, sellMax, plain) : "Theo dõi cản");
       }
     }
-    safeSetText("kpi-stop-loss", stopLoss > 0 ? `Thủng ${stopLoss.toLocaleString('vi-VN')}` : `Bán sau ${holdDays || 20} phiên`);
-    safeSetText("kpi-holding-days", `~${holdDays || 5} phiên`);
+    const activeTp = adv._activePlanMeta || null;
+    if (activeTp && stopLoss > 0) {
+      safeSetText("kpi-stop-loss", `Đóng cửa ≤ ${stopLoss.toLocaleString('vi-VN')} (-5%)`);
+    } else {
+      safeSetText("kpi-stop-loss", stopLoss > 0 ? `Thủng ${stopLoss.toLocaleString('vi-VN')}` : `Bán sau ${holdDays || 20} phiên`);
+    }
+    if (activeTp && activeTp.order_valid_sessions) {
+      safeSetText("kpi-holding-days", `≤${holdDays || 7} phiên (lệnh ${activeTp.order_valid_sessions}p)`);
+    } else {
+      safeSetText("kpi-holding-days", `~${holdDays || 5} phiên`);
+    }
 
     // Situational Price Forecast, Calibrated Direction & Stopping Zones, and Underwater Recovery Strip
     const fcEl = document.getElementById("card-forecast-strip");
@@ -2576,6 +2684,7 @@ function renderFilterResults(scan) {
 }
 
 function openStockFromRanking(ticker, date = rankingDate) {
+  const fromTab = activeRankingTab || "current";
   showView("view-stock");
   if (date && currentDate !== date) {
     currentDate = date;
@@ -2583,7 +2692,7 @@ function openStockFromRanking(ticker, date = rankingDate) {
     if (sel) sel.value = currentDate;
     loadWatchlist();
   }
-  selectTicker(ticker);
+  selectTicker(ticker, { planTab: fromTab !== "current" ? fromTab : null });
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
