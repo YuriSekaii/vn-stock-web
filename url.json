@@ -1,12 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://essex-chains-participants-jpg.trycloudflare.com",
-  "lhr": "https://22a97895875087.app.lhr.life",
+  "lhr": "https://9100ea5b32679b.app.lhr.life",
   "backups": [
     "https://essex-chains-participants-jpg.trycloudflare.com",
-    "https://22a97895875087.app.lhr.life"
+    "https://9100ea5b32679b.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
-  "version": "V34",
-  "updated_at": "2027-01-02 22:35:02"
+  "version": "V35",
+  "updated_at": "2027-01-02 22:55:03"
 }
