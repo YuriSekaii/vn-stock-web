@@ -363,8 +363,8 @@ async function loadWatchlist(attempt = 0) {
       let actionClass = "action-pill-hold";
       if (!item.has_advice) actionClass = "action-pill-pending";
       else if (item.action.includes("MUA")) actionClass = "action-pill-buy";
+      else if (item.action.includes("CẮT LỖ") || item.action.includes("BÁN HẠ TỶ TRỌNG")) actionClass = "action-pill-stop";
       else if (item.action.includes("BÁN") || item.action.includes("CHỐT LỜI")) actionClass = "action-pill-sell";
-      else if (item.action.includes("CẮT LỖ")) actionClass = "action-pill-stop";
 
       let changeColor = item.change_pct > 0 ? "var(--color-up)" : (item.change_pct < 0 ? "var(--color-down)" : "var(--color-ref)");
       let changePrefix = item.change_pct > 0 ? "+" : "";
@@ -651,8 +651,8 @@ function renderStockDetail(data) {
       badgeEl.textContent = `KHUYẾN NGHỊ: ${actionStr}`;
       badgeEl.className = "action-badge";
       if (actionStr.includes("MUA")) badgeEl.classList.add("badge-buy");
+      else if (actionStr.includes("CẮT LỖ") || actionStr.includes("BÁN HẠ TỶ TRỌNG")) badgeEl.classList.add("badge-stop");
       else if (actionStr.includes("BÁN") || actionStr.includes("CHỐT LỜI")) badgeEl.classList.add("badge-sell");
-      else if (actionStr.includes("CẮT LỖ")) badgeEl.classList.add("badge-stop");
       else badgeEl.classList.add("badge-hold");
     }
 
@@ -2309,7 +2309,7 @@ function renderRankingList(data) {
 
     let actionClass = "action-pill-hold";
     if (action.includes("MUA") && !action.includes("CHỜ")) actionClass = "action-pill-buy";
-    else if (action.includes("CẮT LỖ")) actionClass = "action-pill-stop";
+    else if (action.includes("CẮT LỖ") || action.includes("BÁN HẠ TỶ TRỌNG")) actionClass = "action-pill-stop";
     else if (action.includes("BÁN") || action.includes("CHỐT LỜI")) actionClass = "action-pill-sell";
 
     const tSafe = r.t_plus_2_5_safe;
@@ -2719,7 +2719,7 @@ function renderAlerts(st) {
   const sells = watch.filter(w => w.side === "sell");
   const when = st.checked_at ? `Kiểm tra lần cuối ${alertEsc(st.checked_at.slice(11))}` : "Chưa kiểm tra hôm nay";
   const hours = st.market_open ? `đang trong giờ giao dịch, tự kiểm tra mỗi ${st.poll_minutes} phút` : "ngoài giờ giao dịch, tạm dừng kiểm tra";
-  const cutCount = sells.filter(w => w.kind === "cut_loss").length;
+  const cutCount = sells.filter(w => w.kind === "cut_loss" || w.kind === "trim_sell").length;
   const sellSummary = cutCount > 0
     ? `${sells.length} mốc bán mã đang giữ (gồm ${cutCount} mốc cắt lỗ / hạ tỷ trọng)`
     : `${sells.length} mã đang giữ chờ bán`;
@@ -2754,9 +2754,9 @@ function renderAlerts(st) {
       const targetPx = w.target != null ? w.target : w.sell;
       let stCls = `alert-status ${alertEsc(w.status || "far")}`;
       let stTxt = w.label_vi || label[w.status] || "--";
-      if (kind === "cut_loss") {
+      if (kind === "cut_loss" || kind === "trim_sell") {
         stCls = w.status === "far" ? "alert-status kind-cut cut-far" : "alert-status kind-cut";
-        stTxt = w.label_vi || "Cắt lỗ / Hạ tỷ trọng";
+        stTxt = w.label_vi || (kind === "trim_sell" ? "Bán hạ tỷ trọng" : "Cắt lỗ / Hạ tỷ trọng");
       } else if (kind === "recovery") {
         stCls = `alert-status kind-recovery ${alertEsc(w.status || "far")}`;
         stTxt = w.label_vi || (w.status === "hit" ? "Bán hồi (đã chạm mốc)" : w.status === "near" ? "Bán hồi (sắp chạm mốc)" : "Bán hồi");
@@ -3072,7 +3072,8 @@ function renderNews(data) {
         const bMin = Number(adv.buy_zone_min) || 0;
         const bMax = Number(adv.buy_zone_max) || 0;
         if (adv.has_position && !ords.length && bMin <= 0) {
-          const isCut = String(adv.action || "").toUpperCase().includes("CẮT LỖ") || (rx && rx.active && rx.mode === "CUT_NOW");
+          const actU = String(adv.action || "").toUpperCase();
+          const isCut = actU.includes("CẮT LỖ") || actU.includes("BÁN HẠ TỶ TRỌNG") || (rx && rx.active && rx.mode === "CUT_NOW");
           return {
             title: "🎯 Vùng Mua (Không mua thêm)",
             body: isCut
