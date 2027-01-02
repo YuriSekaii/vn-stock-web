@@ -3191,4 +3191,157 @@ body {
   }
 }
 
+/* V31 Unified Buy Now % / Sell Now % Card */
+.ns-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.84));
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 4px 16px rgba(2, 6, 23, 0.28);
+}
+.ns-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+.ns-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ns-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+}
+.ns-mode-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.24);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+}
+.ns-mode-pill.ns-live {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.ns-sub-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.ns-gauges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ns-gauge {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.ns-gauge.ns-secondary {
+  opacity: 0.88;
+}
+.ns-gauge.ns-strong-up { border-color: rgba(34, 197, 94, 0.55); background: rgba(20, 83, 45, 0.24); }
+.ns-gauge.ns-mild-up { border-color: rgba(56, 189, 248, 0.48); background: rgba(12, 74, 110, 0.22); }
+.ns-gauge.ns-neutral { border-color: rgba(245, 158, 11, 0.42); background: rgba(120, 53, 15, 0.16); }
+.ns-gauge.ns-down, .ns-gauge.ns-strong-down { border-color: rgba(239, 68, 68, 0.55); background: rgba(127, 29, 29, 0.24); }
+.ns-gauge.ns-mild-down { border-color: rgba(249, 115, 22, 0.48); background: rgba(124, 45, 18, 0.20); }
+.ns-gauge.ns-safe { border-color: rgba(52, 211, 153, 0.35); background: rgba(6, 78, 59, 0.16); }
+.ns-g-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.ns-g-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+}
+.ns-g-pct {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  color: #f8fafc;
+}
+.ns-strong-up .ns-g-pct { color: #4ade80; }
+.ns-mild-up .ns-g-pct { color: #38bdf8; }
+.ns-neutral .ns-g-pct { color: #fbbf24; }
+.ns-down .ns-g-pct, .ns-strong-down .ns-g-pct { color: #f87171; }
+.ns-mild-down .ns-g-pct { color: #fb923c; }
+.ns-safe .ns-g-pct { color: #6ee7b7; }
+.ns-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(51, 65, 85, 0.72);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.ns-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.ns-strong-up .ns-bar-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.ns-mild-up .ns-bar-fill { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+.ns-neutral .ns-bar-fill { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.ns-down .ns-bar-fill, .ns-strong-down .ns-bar-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
+.ns-mild-down .ns-bar-fill { background: linear-gradient(90deg, #ea580c, #fb923c); }
+.ns-safe .ns-bar-fill { background: linear-gradient(90deg, #059669, #34d399); }
+.ns-g-tier {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.ns-verdict {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  border-left: 3px solid #38bdf8;
+  font-size: 12.8px;
+  font-weight: 600;
+  color: #f1f5f9;
+  line-height: 1.45;
+  margin-bottom: 8px;
+}
+.ns-drivers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.ns-drv-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+.ns-drv-col ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+.ns-drv-col li {
+  margin-bottom: 3px;
+}
+@media (max-width: 720px) {
+  .ns-gauges, .ns-drivers {
+    grid-template-columns: 1fr;
+  }
+}
+
 

@@ -732,6 +732,57 @@ function renderStockDetail(data) {
     const fcEl = document.getElementById("card-forecast-strip");
     if (fcEl) {
       if (fc && (fc.situational || fc.direction || fc.stopping_zones || fc.recovery_exit || fc.orderbook_flow)) {
+        // V31 Unified Calibrated "Buy Now % / Sell Now %" Top-Level Readout
+        let nowHtml = "";
+        const ns = (adv && adv.now_signal) || fc.now_signal || null;
+        if (ns && ns.buy_now_pct != null && ns.sell_now_pct != null) {
+          const bPct = Number(ns.buy_now_pct);
+          const sPct = Number(ns.sell_now_pct);
+          const isHeld = Boolean(ns.position_aware || (adv && adv.has_position));
+          const isLive = ns.session_mode === "in_session";
+          const bCls = ns.buy_tier === "buy_now" ? "ns-strong-up" : (ns.buy_tier === "small_probe" ? "ns-mild-up" : (ns.buy_tier === "wait_dip" ? "ns-neutral" : "ns-down"));
+          const sCls = ns.sell_tier === "sell_now" ? "ns-strong-down" : (ns.sell_tier === "trim_bounce" ? "ns-mild-down" : "ns-safe");
+          const buyTitle = isHeld ? "MUA THÊM / T0" : "MUA NGAY";
+          const sellTitle = isHeld ? "BÁN NGAY" : "ÁP LỰC BÁN / CHỐT";
+          const modePill = isLive
+            ? `<span class="ns-mode-pill ns-live">⚡ TRONG PHIÊN</span>`
+            : `<span class="ns-mode-pill">🌙 PHIÊN TỚI</span>`;
+          const bDrivers = Array.isArray(ns.buy_drivers_vi) && ns.buy_drivers_vi.length
+            ? `<div class="ns-drv-col"><div class="ns-drv-title">📌 Góc nhìn chiều mua</div><ul>${ns.buy_drivers_vi.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "";
+          const sDrivers = Array.isArray(ns.sell_drivers_vi) && ns.sell_drivers_vi.length
+            ? `<div class="ns-drv-col"><div class="ns-drv-title">📌 Góc nhìn chiều bán</div><ul>${ns.sell_drivers_vi.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "";
+          nowHtml = `<div class="ns-card${isHeld ? " ns-held" : ""}">
+            <div class="ns-head">
+              <div class="ns-title-wrap">
+                <span class="ns-title">🧭 TỔNG HỢP HÀNH ĐỘNG NGAY</span>
+                ${modePill}
+                <span class="help-dot" data-help="fc-now-signal" tabindex="0" aria-label="Giải thích tỷ lệ mua ngay bán ngay">?</span>
+              </div>
+              <span class="ns-sub-note">Tổng hợp toàn bộ các bảng dự báo • 2 chỉ số độc lập</span>
+            </div>
+            <div class="ns-gauges">
+              <div class="ns-gauge ${bCls}${!isHeld ? " ns-primary" : ""}">
+                <div class="ns-g-top">
+                  <span class="ns-g-label">${buyTitle}</span>
+                  <span class="ns-g-pct">${bPct.toFixed(0)}%</span>
+                </div>
+                <div class="ns-bar-track"><div class="ns-bar-fill" style="width:${Math.min(100, Math.max(0, bPct))}%"></div></div>
+                <div class="ns-g-tier">${escapeHtml(ns.buy_label_vi || "")}</div>
+              </div>
+              <div class="ns-gauge ${sCls}${isHeld ? " ns-primary" : " ns-secondary"}">
+                <div class="ns-g-top">
+                  <span class="ns-g-label">${sellTitle}</span>
+                  <span class="ns-g-pct">${sPct.toFixed(0)}%</span>
+                </div>
+                <div class="ns-bar-track"><div class="ns-bar-fill" style="width:${Math.min(100, Math.max(0, sPct))}%"></div></div>
+                <div class="ns-g-tier">${escapeHtml(ns.sell_label_vi || "")}</div>
+              </div>
+            </div>
+            ${ns.verdict_vi ? `<div class="ns-verdict">${escapeHtml(ns.verdict_vi)}</div>` : ""}
+            ${(bDrivers || sDrivers) ? `<div class="ns-drivers">${bDrivers}${sDrivers}</div>` : ""}
+          </div>`;
+        }
+
         const pills = [];
         const sz = fc.stopping_zones || null;
         if (sz && sz.floor_5d_min && sz.floor_5d_max) {
@@ -1024,8 +1075,8 @@ function renderStockDetail(data) {
             proHtml = `<div class="pro-desk-wrap">${alertsHtml ? `<div class="pro-alerts">${alertsHtml}</div>` : ""}${tiles.length ? `<div class="pro-grid">${tiles.join("")}</div>` : ""}${newsBoxHtml}</div>`;
           }
         }
-        fcEl.innerHTML = `${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${barrierHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
-        fcEl.style.display = (pills.length || dirHtml || reachHtml || barrierHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
+        fcEl.innerHTML = `${nowHtml}${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${barrierHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (nowHtml || pills.length || dirHtml || reachHtml || barrierHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
         if (reachHtml && nr) {
           const has30mInit = Boolean(nr.session_mode === "intraday" && nr.reach_30m && Array.isArray(nr.reach_30m.bars) && nr.reach_30m.bars.length >= 3);
           fc._activeReach = has30mInit ? nr.reach_30m : nr;
@@ -3370,6 +3421,16 @@ function renderNews(data) {
             <div class="help-tip"><b>Cách dùng:</b> Tỷ lệ cao (70%+) cho thấy vùng đỡ giá khá bền trong 1 tuần giao dịch; tỷ lệ thấp (dưới 50%) nghĩa là rất dễ bị thủng tiếp xuống sâu hơn — nên kiên nhẫn chờ ổn định, tránh bắt đáy vội.</div>`
         };
       }
+      case "fc-now-signal":
+        return {
+          title: "🧭 Tổng Hợp Hành Động Ngay — Mua Ngay % / Bán Ngay %",
+          body: `<p>Hệ thống đối chiếu đồng thời <b>toàn bộ các bảng phân tích</b> (xu hướng 1p/5p/20p, vùng dừng giảm/gặp cản, biểu đồ khả năng chạm giá, độ bền hỗ trợ, tường cầu thực, dòng tiền lớn – nhỏ lẻ, sổ lệnh 3 mức, dự báo 30 phút trong phiên và cảnh báo tin tức/tài chính) để đưa ra <b>2 xác suất độc lập</b> đã kiểm chứng lịch sử 6 năm:</p>
+            <ul>
+              <li><b>Mua ngay %:</b> Xác suất mua ở giá hiện tại <b>có lãi ròng sau phí thuế (0,40%) sau 5 phiên (T+2.5) mà không bị giảm sâu ≥7%</b>. Mức ≥57% là điểm mua thuận lợi; 52–56% là thăm dò nhỏ; 35–51% nên kiên nhẫn chờ lệnh LO giá thấp hơn; dưới 35% là vùng rủi ro cao, tránh mua đuổi.</li>
+              <li><b>Bán ngay / Áp lực bán %:</b> Xác suất bán ra ở giá hiện tại <b>tốt hơn việc giữ tiếp 5 phiên</b> (tránh nhịp rơi hoặc bảo vệ lãi). Mức ≥58% ưu tiên canh bán chủ động bằng lệnh LO; 51–57% canh hạ bớt tỷ trọng vào nhịp xanh; dưới 51% có thể tiếp tục nắm giữ.</li>
+            </ul>
+            <div class="help-tip"><b>Lưu ý:</b> Hai con số này <b>không cộng lại bằng 100%</b>. Khi cổ phiếu đi ngang giằng co, cả Mua ngay và Bán ngay đều ở mức trung tính (40–50%), nghĩa là bạn nên kiên nhẫn chờ đợi thay vì giao dịch vội.</div>`
+        };
       case "fc-barrier":
         return {
           title: "🧱 Vùng Cầu Thực — Tường Đỡ Giá (V29)",
