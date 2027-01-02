@@ -268,6 +268,7 @@ function initEventListeners() {
   const dateSelect = document.getElementById("date-selector");
   dateSelect.addEventListener("change", (e) => {
     currentDate = e.target.value;
+    activeStockPlanTab = null;
     loadWatchlist();
     loadStockDetail(currentTicker);
   });
@@ -568,7 +569,7 @@ function getEffectiveStockView(rawData) {
     stop_loss_price: tp.stop_loss_price || 0,
     expected_holding_days: tp.expected_holding_days || baseAdv.expected_holding_days,
     orders: Array.isArray(tp.orders) && tp.orders.length ? tp.orders : baseAdv.orders,
-    order_placeable: true,
+    order_placeable: tp.order_placeable !== undefined ? Boolean(tp.order_placeable) : true,
     _activePlanTab: tp.tab_key,
     _activePlanMeta: tp,
   };
@@ -579,20 +580,32 @@ function getEffectiveStockView(rawData) {
     const waitD = tp.order_valid_sessions || 2;
     const stopTxt = tp.stop_loss_price > 0 ? ` Cắt lỗ nếu đóng cửa từ ${plain(tp.stop_loss_price)}đ trở xuống (-5%).` : "";
     const sellSigTxt = tp.sell_signal_exit_pct ? ` Sau T+2.5, nếu Bán Ngay từ ${tp.sell_signal_exit_pct}% trở lên thì chủ động hạ dần lệnh LO bán về sát giá tham chiếu.` : "";
+    const tpOrds = Array.isArray(tp.orders) ? tp.orders : [];
+    let ordBullet = "";
+    let verdictPlan = "";
+    if (tpOrds.length > 1) {
+      const parts = tpOrds.map(o => `lệnh ${Number(o.n)} (${Number(o.pct || 0)}% vốn) mua ${plain(o.buy)}đ → bán ${plain(o.sell)}đ`);
+      ordBullet = `Chia 2 lệnh mua LO (tổng ${tp.allocation_pct}% vốn, hiệu lực ${waitD} phiên): ${parts.join("; ")}.${stopTxt}`;
+      verdictPlan = `chia 2 lệnh LO (${parts.join("; ")}, hiệu lực ${waitD} phiên), giữ tối đa ${holdD} phiên`;
+    } else {
+      ordBullet = `Đặt lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (tỷ trọng ${tp.allocation_pct}% vốn, hiệu lực ${waitD} phiên). Khớp thì kê bán chốt lời nhanh ở ${plain(tp.sell_target_min)}đ.${stopTxt}`;
+      verdictPlan = `kê lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (hiệu lực ${waitD} phiên), chốt lời nhanh ${plain(tp.sell_target_min)}đ, giữ tối đa ${holdD} phiên`;
+    }
     advCopy.advice_bullets_vi = [
-      `Kế hoạch theo tab "${tp.tab_label_vi}": ${tp.reason_vi}`,
-      `Đặt lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (tỷ trọng ${tp.allocation_pct}% vốn, hiệu lực ${waitD} phiên). Khớp thì kê bán chốt lời nhanh ở ${plain(tp.sell_target_min)}đ.${stopTxt}`,
+      `Kế hoạch theo bảng "${tp.tab_label_vi}": ${tp.reason_vi}`,
+      ordBullet,
       `Giữ tối đa ${holdD} phiên; quá hạn chưa khớp mục tiêu bán thì bán đóng cửa.${sellSigTxt}`,
     ];
     if (baseAdv.now_signal && typeof baseAdv.now_signal === "object") {
       advCopy.now_signal = {
         ...baseAdv.now_signal,
-        verdict_vi: `Đang xem kế hoạch "${tp.tab_label_vi}": kê lệnh mua LO sát giá ở ${plain(tp.buy_zone_max)}đ (hiệu lực ${waitD} phiên), chốt lời nhanh ${plain(tp.sell_target_min)}đ, giữ tối đa ${holdD} phiên.`,
+        verdict_vi: `Đang xem kế hoạch "${tp.tab_label_vi}": ${verdictPlan}.`,
       };
     }
   }
   if (baseAdv.price_forecast && typeof baseAdv.price_forecast === "object") {
     const fcCopy = { ...baseAdv.price_forecast };
+    if (advCopy.now_signal) fcCopy.now_signal = advCopy.now_signal;
     if (fcCopy.next_day_reach && typeof fcCopy.next_day_reach === "object") {
       const nrCopy = { ...fcCopy.next_day_reach };
       if (Array.isArray(tp.order_markers)) nrCopy.order_markers = tp.order_markers;
@@ -2166,7 +2179,7 @@ function initRankingView() {
   document.getElementById("btn-run-ranking").addEventListener("click", runRanking);
   document.getElementById("ranking-focus").addEventListener("click", (e) => {
     const b = e.target.closest("[data-focus-ticker]");
-    if (b) openStockFromRanking(b.dataset.focusTicker, b.dataset.focusDate);
+    if (b) openStockFromRanking(b.dataset.focusTicker, b.dataset.focusDate, "current");
   });
   setInterval(() => {   // reads the server's last prices only, no vnstock call
     if (document.getElementById("view-ranking").style.display !== "none") loadFocus();
@@ -2683,8 +2696,8 @@ function renderFilterResults(scan) {
   box.style.display = "block";
 }
 
-function openStockFromRanking(ticker, date = rankingDate) {
-  const fromTab = activeRankingTab || "current";
+function openStockFromRanking(ticker, date = rankingDate, explicitTab = null) {
+  const fromTab = explicitTab || activeRankingTab || "current";
   showView("view-stock");
   if (date && currentDate !== date) {
     currentDate = date;
