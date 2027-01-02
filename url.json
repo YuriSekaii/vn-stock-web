@@ -1,11 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
-  "cloudflare": "",
+  "cloudflare": "https://tattoo-rfc-quotations-day.trycloudflare.com",
   "lhr": "https://7fbfa3eb07d615.app.lhr.life",
   "backups": [
+    "https://tattoo-rfc-quotations-day.trycloudflare.com",
     "https://7fbfa3eb07d615.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V35",
-  "updated_at": "2027-01-02 23:11:43"
+  "updated_at": "2027-01-02 23:11:52"
 }
