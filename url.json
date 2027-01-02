@@ -1,12 +1,12 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "https://biological-powerseller-sellers-billing.trycloudflare.com",
-  "lhr": "https://4398d1e5655bb5.app.lhr.life",
+  "lhr": "https://c7cd18c06cf6f4.app.lhr.life",
   "backups": [
     "https://biological-powerseller-sellers-billing.trycloudflare.com",
-    "https://4398d1e5655bb5.app.lhr.life"
+    "https://c7cd18c06cf6f4.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V30",
-  "updated_at": "2027-01-02 10:48:30"
+  "updated_at": "2027-01-02 11:08:29"
 }
