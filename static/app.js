@@ -688,9 +688,13 @@ function renderStockDetail(data) {
       (ob3Live && (ob3Live.ob_signal_tier === "floor_lock" || ob3Live.floor_lock))
       || /kẹt sàn/i.test(String(adv.cycle_summary_vi || ""))
     );
+    const tfCard = (adv && adv.toxic_filter) || (analysis && analysis.toxic_filter) || null;
+    const isToxicExcluded = Boolean(tfCard && tfCard.tier === "exclude");
     const buyPlaceable = ords.length > 0 ? ords.some(o => o.placeable !== false) : adv.order_placeable;
     let buySubHtml = "";
-    if ((ords.length > 0 || buyMin > 0) && isFloorLocked && (actionStr.includes("QUAN SÁT") || adv.buy_more_eligible)) {
+    if (isToxicExcluded && !adv.has_position) {
+      buySubHtml = `<div class="kpi-sub kpi-sub-warn">Tạm ngưng mua (rủi ro cao)</div>`;
+    } else if ((ords.length > 0 || buyMin > 0) && isFloorLocked && (actionStr.includes("QUAN SÁT") || adv.buy_more_eligible)) {
       buySubHtml = `<div class="kpi-sub kpi-sub-warn">Tạm ngưng mua (kẹt sàn)</div>`;
     } else if (adv.buy_more_eligible && (ords.length > 0 || buyMin > 0)) {
       const rankTag = adv.list_rank ? ` (Top ${Number(adv.list_rank)} gợi ý)` : "";
@@ -706,7 +710,7 @@ function renderStockDetail(data) {
     if (buyEl) {
       const buyMainHtml = ords.length > 1
         ? lines(ords, "buy")
-        : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : (adv.has_position ? "Không mua thêm" : "Chờ điểm mua"));
+        : escapeHtml(buyMin > 0 ? fmtRange(buyMin, buyMax, plain) : (isToxicExcluded && !adv.has_position ? "Không mua mới" : (adv.has_position ? "Không mua thêm" : "Chờ điểm mua")));
       buyEl.innerHTML = buyMainHtml + buySubHtml;
     }
     if (sellEl) {
@@ -731,6 +735,19 @@ function renderStockDetail(data) {
     // Situational Price Forecast, Calibrated Direction & Stopping Zones, and Underwater Recovery Strip
     const fcEl = document.getElementById("card-forecast-strip");
     if (fcEl) {
+      let toxicHtml = "";
+      if (tfCard && tfCard.tier && tfCard.tier !== "clean") {
+        const isExcl = tfCard.tier === "exclude";
+        const tCls = isExcl ? "tf-exclude" : "tf-half";
+        const tIcon = isExcl ? "🚫" : "⚠️";
+        const tTitle = isExcl
+          ? "BỘ LỌC RỦI RO CAO — TỰ ĐỘNG LOẠI MUA MỚI"
+          : "BỘ LỌC RỦI RO — TỰ ĐỘNG GIẢM 1/2 TỶ TRỌNG";
+        toxicHtml = `<div class="tf-banner ${tCls}">
+          <div class="tf-head">${tIcon} <b>${tTitle}</b>${tfCard.badge_vi ? ` <span class="tf-badge">${escapeHtml(tfCard.badge_vi)}</span>` : ""}</div>
+          ${tfCard.summary_vi ? `<div class="tf-body">${escapeHtml(tfCard.summary_vi)}</div>` : ""}
+        </div>`;
+      }
       if (fc && (fc.situational || fc.direction || fc.stopping_zones || fc.recovery_exit || fc.orderbook_flow)) {
         // V31 Unified Calibrated "Buy Now % / Sell Now %" Top-Level Readout
         let nowHtml = "";
@@ -1075,13 +1092,16 @@ function renderStockDetail(data) {
             proHtml = `<div class="pro-desk-wrap">${alertsHtml ? `<div class="pro-alerts">${alertsHtml}</div>` : ""}${tiles.length ? `<div class="pro-grid">${tiles.join("")}</div>` : ""}${newsBoxHtml}</div>`;
           }
         }
-        fcEl.innerHTML = `${nowHtml}${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${barrierHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
-        fcEl.style.display = (nowHtml || pills.length || dirHtml || reachHtml || barrierHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
+        fcEl.innerHTML = `${toxicHtml}${nowHtml}${pills.length ? `<div class="fc-pills">${pills.join("")}</div>` : ""}${dirHtml}${reachHtml}${barrierHtml}${obHtml}${proHtml}${recHtml}${noteHtml}`;
+        fcEl.style.display = (toxicHtml || nowHtml || pills.length || dirHtml || reachHtml || barrierHtml || obHtml || proHtml || recHtml || noteHtml) ? "block" : "none";
         if (reachHtml && nr) {
           const has30mInit = Boolean(nr.session_mode === "intraday" && nr.reach_30m && Array.isArray(nr.reach_30m.bars) && nr.reach_30m.bars.length >= 3);
           fc._activeReach = has30mInit ? nr.reach_30m : nr;
           wireNextDayReachCard(fcEl, nr, plain, fc, { sessionTab: has30mInit ? "30m" : "today", viewMode: "chart" });
         }
+      } else if (toxicHtml) {
+        fcEl.innerHTML = toxicHtml;
+        fcEl.style.display = "block";
       } else {
         fcEl.style.display = "none";
       }
@@ -2279,12 +2299,28 @@ function renderRankingList(data) {
   const cleanSummary = String(ranking.summary_vi || "")
     .replace(/\s*Kiểm chứng 2020-2024.*$/s, "")
     .trim();
+  const toxicEx = Array.isArray(ranking.toxic_excluded) && ranking.toxic_excluded.length
+    ? ranking.toxic_excluded
+    : (data.scan && Array.isArray(data.scan.toxic_excluded) ? data.scan.toxic_excluded : []);
+  const toxicBarHtml = toxicEx.length
+    ? `<div class="rank-toxic-bar">
+        <span class="rank-toxic-lbl">🛡️ Bộ lọc rủi ro đã tự động loại (${toxicEx.length}):</span>
+        ${toxicEx.slice(0, 8).map(x => `<button type="button" class="rank-toxic-chip" data-tk="${escapeHtml(x.ticker || "")}" title="${escapeHtml(x.summary_vi || x.badge_vi || "")}">🚫 ${escapeHtml(x.ticker || "")}${x.orig_rank ? ` (#${Number(x.orig_rank)})` : ""} • ${escapeHtml(x.badge_vi || "Rủi ro cao")}</button>`).join("")}
+      </div>`
+    : "";
   summary.style.display = "block";
   summary.innerHTML = `
     <div class="rank-summary-text">${escapeHtml(cleanSummary)}</div>
     <div class="alloc-bar">${segs}${cashSeg}</div>
     <div class="rank-summary-meta">${scanTime}${amount > 0 && cashPct > 0 ? ` • Tiền mặt: <b>${fmtVnd(amount * cashPct / 100)}</b>` : ""}</div>
+    ${toxicBarHtml}
   `;
+  summary.querySelectorAll(".rank-toxic-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tk = btn.getAttribute("data-tk");
+      if (tk) openStockFromRanking(tk);
+    });
+  });
 
   if (rows.length === 0) {
     list.innerHTML = `<div class="rank-card rank-empty">Không có mã nào đủ tốt để mua lúc này. Giữ tiền là lựa chọn an toàn.</div>`;
@@ -2327,7 +2363,11 @@ function renderRankingList(data) {
     ].filter(Boolean).map(x => `<span class="rank-level">${x}</span>`).join("");
 
     const pf = r.pro_flags || null;
+    const rtf = r.toxic_filter || null;
     const flagChips = [];
+    if (rtf && rtf.tier && rtf.tier !== "clean") {
+      flagChips.push(`<span class="pro-nb ${rtf.tier === "exclude" ? "pro-nb-down" : "pro-nb-warn"}" title="${escapeHtml(rtf.summary_vi || "")}">${rtf.tier === "exclude" ? "🚫" : "⚠️"} ${escapeHtml(rtf.badge_vi || "")}</span>`);
+    }
     if (pf) {
       if (pf.admin_badge_vi) flagChips.push(`<span class="pro-nb pro-nb-down">🏛️ ${escapeHtml(pf.admin_badge_vi)}</span>`);
       if (pf.is_value_trap) flagChips.push(`<span class="pro-nb pro-nb-down">📉 Tài chính yếu (${pf.fund_score}/100)</span>`);
