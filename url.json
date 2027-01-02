@@ -1,11 +1,11 @@
 {
   "tailscale": "https://phu-ai-lab.tailbca584.ts.net/vn_stock_ai_advisor",
   "cloudflare": "",
-  "lhr": "https://1cb2d4410b6799.app.lhr.life",
+  "lhr": "https://d593522f6beff2.app.lhr.life",
   "backups": [
-    "https://1cb2d4410b6799.app.lhr.life"
+    "https://d593522f6beff2.app.lhr.life"
   ],
   "gh_pages": "https://yurisekaii.github.io/vn-stock-web/",
   "version": "V33",
-  "updated_at": "2027-01-02 16:18:17"
+  "updated_at": "2027-01-02 16:38:17"
 }
