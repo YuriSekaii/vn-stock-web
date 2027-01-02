@@ -1688,6 +1688,7 @@ function showToast(msg) {
 const INVEST_AMOUNT_KEY = "vnstock_invest_amount_v1";
 let rankingDate = "";
 let rankingData = null;
+let activeRankingTab = "current";
 let rankingEventSource = null;
 let rankingViewLoaded = false;
 
@@ -2270,13 +2271,62 @@ function renderQuota(q) {
   el.innerHTML = `⚠️ Hạn mức dữ liệu hôm nay còn <b>${leftDay}/${q.limits.day}</b> lượt.`;
 }
 
+function initRankingTabs() {
+  const bar = document.getElementById("ranking-tabs-bar");
+  if (!bar || bar.dataset.bound) return;
+  bar.dataset.bound = "1";
+  bar.querySelectorAll(".rank-tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tabKey = btn.getAttribute("data-rank-tab") || "current";
+      if (tabKey === activeRankingTab) return;
+      activeRankingTab = tabKey;
+      updateRankingTabButtons();
+      if (rankingData) renderRankingList(rankingData);
+    });
+  });
+}
+
+function updateRankingTabButtons() {
+  const bar = document.getElementById("ranking-tabs-bar");
+  if (!bar) return;
+  bar.querySelectorAll(".rank-tab-btn").forEach(btn => {
+    const isAct = (btn.getAttribute("data-rank-tab") || "current") === activeRankingTab;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-selected", isAct ? "true" : "false");
+  });
+}
+
+function _resolveActiveRankingTab(ranking) {
+  if (!ranking) return null;
+  const tabs = ranking.tabs && typeof ranking.tabs === "object" ? ranking.tabs : null;
+  if (tabs && tabs[activeRankingTab]) {
+    return tabs[activeRankingTab];
+  }
+  if (activeRankingTab === "current") {
+    return {
+      id: "current",
+      label_vi: "Hiện tại",
+      short_desc_vi: "Chiến lược gốc đặt lệnh mua chờ nhịp chỉnh sâu và nắm giữ tối đa 20 phiên.",
+      benchmark_vi: "Kiểm chứng 6 năm (2021–2026): +49,1%/năm • Sụt giảm tối đa -17,8% • Tỷ lệ thắng 74,3%",
+      summary_vi: ranking.summary_vi || "",
+      cash_pct: ranking.cash_pct,
+      ranking: ranking.ranking || [],
+      toxic_excluded: ranking.toxic_excluded || [],
+    };
+  }
+  return null;
+}
+
 function renderRankingList(data) {
+  initRankingTabs();
   const list = document.getElementById("ranking-list");
   const summary = document.getElementById("ranking-summary");
+  const tabsBar = document.getElementById("ranking-tabs-bar");
   const ranking = data.ranking;
   list.innerHTML = "";
 
   if (!ranking) {
+    if (tabsBar) tabsBar.style.display = "none";
     summary.style.display = "none";
     let emptyText = "Ngày này không có bảng xếp hạng.";
     if (data.job_id) emptyText = "Đang quét và xếp hạng. Bảng xếp hạng sẽ tự hiện ở đây khi xong.";
@@ -2285,10 +2335,31 @@ function renderRankingList(data) {
     return;
   }
 
-  const rows = (ranking.ranking || []).slice().sort((a, b) => (a.rank || 99) - (b.rank || 99));
+  if (tabsBar) {
+    tabsBar.style.display = "";
+    const hasTabs = !!(ranking.tabs && typeof ranking.tabs === "object" && ranking.tabs.sweet_spot && ranking.tabs.buy_signal);
+    tabsBar.querySelectorAll(".rank-tab-btn").forEach(btn => {
+      const k = btn.getAttribute("data-rank-tab");
+      btn.disabled = !hasTabs && k !== "current";
+      btn.title = (!hasTabs && k !== "current") ? "Bấm Quét & Xếp Hạng Hôm Nay để tính bảng mới này." : "";
+    });
+    if (!hasTabs && activeRankingTab !== "current") {
+      activeRankingTab = "current";
+    }
+    updateRankingTabButtons();
+  }
+
+  const tabObj = _resolveActiveRankingTab(ranking);
+  if (!tabObj) {
+    summary.style.display = "none";
+    list.innerHTML = `<div class="rank-card rank-empty">Bảng này chưa có dữ liệu cho ngày này. Hãy bấm <b>🔍 Quét &amp; Xếp Hạng Hôm Nay</b> để cập nhật đầy đủ 3 bảng.</div>`;
+    return;
+  }
+
+  const rows = (tabObj.ranking || []).slice().sort((a, b) => (a.rank || 99) - (b.rank || 99));
   const amount = getInvestAmount();
   const buyRows = rows.filter(r => Number(r.allocation_pct) > 0);
-  const cashPct = Number(ranking.cash_pct ?? Math.max(0, 100 - buyRows.reduce((s, r) => s + Number(r.allocation_pct), 0)));
+  const cashPct = Number(tabObj.cash_pct ?? Math.max(0, 100 - buyRows.reduce((s, r) => s + Number(r.allocation_pct), 0)));
   const palette = ["#16a34a", "#2563eb", "#9333ea", "#0891b2", "#ca8a04", "#db2777"];
 
   const segs = buyRows.map((r, i) =>
@@ -2296,20 +2367,29 @@ function renderRankingList(data) {
   ).join("");
   const cashSeg = cashPct > 0 ? `<div class="alloc-seg cash" style="width:${cashPct}%;" title="Tiền mặt ${cashPct}%">Tiền mặt ${cashPct}%</div>` : "";
   const scanTime = data.scan && data.scan.scanned_at ? `Quét lúc ${escapeHtml(data.scan.scanned_at)}` : "";
-  const cleanSummary = String(ranking.summary_vi || "")
+  const cleanSummary = String(tabObj.summary_vi || "")
     .replace(/\s*Kiểm chứng 2020-2024.*$/s, "")
     .trim();
-  const toxicEx = Array.isArray(ranking.toxic_excluded) && ranking.toxic_excluded.length
-    ? ranking.toxic_excluded
-    : (data.scan && Array.isArray(data.scan.toxic_excluded) ? data.scan.toxic_excluded : []);
+  const toxicEx = Array.isArray(tabObj.toxic_excluded) && tabObj.toxic_excluded.length
+    ? tabObj.toxic_excluded
+    : (Array.isArray(ranking.toxic_excluded) && ranking.toxic_excluded.length
+      ? ranking.toxic_excluded
+      : (data.scan && Array.isArray(data.scan.toxic_excluded) ? data.scan.toxic_excluded : []));
   const toxicBarHtml = toxicEx.length
     ? `<div class="rank-toxic-bar">
         <span class="rank-toxic-lbl">🛡️ Bộ lọc rủi ro đã tự động loại (${toxicEx.length}):</span>
         ${toxicEx.slice(0, 8).map(x => `<button type="button" class="rank-toxic-chip" data-tk="${escapeHtml(x.ticker || "")}" title="${escapeHtml(x.summary_vi || x.badge_vi || "")}">🚫 ${escapeHtml(x.ticker || "")}${x.orig_rank ? ` (#${Number(x.orig_rank)})` : ""} • ${escapeHtml(x.badge_vi || "Rủi ro cao")}</button>`).join("")}
       </div>`
     : "";
+  const tabMetaHtml = (tabObj.short_desc_vi || tabObj.benchmark_vi)
+    ? `<div class="rank-tab-meta">
+        ${tabObj.short_desc_vi ? `<div class="rank-tab-desc">${escapeHtml(tabObj.short_desc_vi)}</div>` : ""}
+        ${tabObj.benchmark_vi ? `<div class="rank-tab-bench">📊 ${escapeHtml(tabObj.benchmark_vi)}</div>` : ""}
+      </div>`
+    : "";
   summary.style.display = "block";
   summary.innerHTML = `
+    ${tabMetaHtml}
     <div class="rank-summary-text">${escapeHtml(cleanSummary)}</div>
     <div class="alloc-bar">${segs}${cashSeg}</div>
     <div class="rank-summary-meta">${scanTime}${amount > 0 && cashPct > 0 ? ` • Tiền mặt: <b>${fmtVnd(amount * cashPct / 100)}</b>` : ""}</div>
@@ -2332,53 +2412,89 @@ function renderRankingList(data) {
     const score = Math.max(0, Math.min(100, Number(r.score) || 0));
     const action = String(r.action || "").toUpperCase();
     const buyMax = Number(r.buy_zone_max) || 0;
-    const ords = Array.isArray(r.orders) && r.orders.length > 1 ? r.orders : [];
+    const ords = Array.isArray(r.orders) && r.orders.length > 0 ? r.orders : [];
+    const isShortBounce = String(r.execution_style || "") === "short_bounce";
     let moneyText = "";
-    if (alloc > 0 && amount > 0 && ords.length) {
-      const lots = ords.map(o => `L${Number(o.n)}: ~${(Math.floor(amount * o.pct / 100 / o.buy / 100) * 100).toLocaleString('vi-VN')} cp`);
+    if (alloc > 0 && amount > 0 && ords.length > 1) {
+      const lots = ords.map(o => {
+        const bp = Number(o.buy);
+        const sh = bp > 0 ? Math.floor(amount * Number(o.pct) / 100 / bp / 100) * 100 : 0;
+        return `L${Number(o.n)}: ~${sh.toLocaleString('vi-VN')} cp`;
+      });
       moneyText = ` <span class="money">≈ ${fmtVnd(amount * alloc / 100)} (${lots.join(", ")})</span>`;
     } else if (alloc > 0 && amount > 0) {
       const money = amount * alloc / 100;
-      const shares = buyMax > 0 ? Math.floor(money / buyMax / 100) * 100 : 0;
+      const refBuy = ords.length === 1 && Number(ords[0].buy) > 0 ? Number(ords[0].buy) : buyMax;
+      const shares = refBuy > 0 ? Math.floor(money / refBuy / 100) * 100 : 0;
       moneyText = ` <span class="money">≈ ${fmtVnd(money)}${shares > 0 ? ` (~${shares.toLocaleString('vi-VN')} cp)` : " (<100 cp)"}</span>`;
     }
 
     let actionClass = "action-pill-hold";
     if (action.includes("MUA") && !action.includes("CHỜ")) actionClass = "action-pill-buy";
-    else if (action.includes("CẮT LỖ") || action.includes("BÁN HẠ TỶ TRỌNG")) actionClass = "action-pill-stop";
+    else if (action.includes("CẮT LỖ") || action.includes("BÁN HẠ TỶ TRỌNG") || action.includes("CHƯA ĐẠT")) actionClass = "action-pill-stop";
     else if (action.includes("BÁN") || action.includes("CHỐT LỜI")) actionClass = "action-pill-sell";
 
     const tSafe = r.t_plus_2_5_safe;
     const rfc = r.price_forecast || null;
+    const holdDays = Number(r.expected_holding_days) || (isShortBounce ? 7 : 20);
+    const validSess = Number(r.order_valid_sessions) || (isShortBounce ? 2 : 5);
     const levels = [
       r.current_price ? `Giá <b>${fmtVnd(r.current_price)}</b>` : "",
       ...(ords.length ? ords.map(o => `🎯 L${Number(o.n)} (${Number(o.pct)}%): <b style="color:var(--color-up)">${fmtVnd(o.buy)}</b> → <b style="color:var(--color-ceiling)">${fmtVnd(o.sell)}</b>`) : [
         Number(r.buy_zone_min) > 0 ? `🎯 Mua <b style="color:var(--color-up)">${fmtRange(r.buy_zone_min, r.buy_zone_max)}</b>` : "",
         Number(r.sell_target_min) > 0 ? `🚀 Bán <b style="color:var(--color-ceiling)">${fmtRange(r.sell_target_min, r.sell_target_max)}</b>` : ""]),
+      Number(r.stop_loss_price) > 0 ? `🛡️ Cắt lỗ đóng cửa <b style="color:var(--color-down)">${fmtVnd(r.stop_loss_price)}</b> (-5%)` : "",
+      `⏳ Giữ ≤<b>${holdDays}p</b> (lệnh ${validSess}p)`,
+      Number(r.sell_signal_exit_pct) > 0 ? `📉 Bán sớm nếu Bán Ngay ≥<b>${Number(r.sell_signal_exit_pct)}%</b>` : "",
       rfc && rfc.expected_floor_5d ? `📉 Đáy 5p: <b style="color:var(--color-floor)">${fmtVnd(rfc.expected_floor_5d)}</b>` : "",
       rfc && rfc.expected_ceil_20d ? `📈 Đỉnh 20p: <b style="color:var(--color-ceiling)">${fmtVnd(rfc.expected_ceil_20d)}</b>` : "",
       rfc && rfc.next_day_low && rfc.next_day_high ? `⏱️ 1p: <b>${fmtRange(rfc.next_day_low, rfc.next_day_high)}</b>` : "",
-      Number(r.stop_loss_price) > 0 ? `🛡️ Cắt lỗ <b style="color:var(--color-down)">${fmtVnd(r.stop_loss_price)}</b>` : "",
       tSafe === true ? `✓ T+2.5` : (tSafe === false ? `⚠️ Rủi ro T+2.5` : "")
     ].filter(Boolean).map(x => `<span class="rank-level">${x}</span>`).join("");
 
     const pf = r.pro_flags || null;
     const rtf = r.toxic_filter || null;
     const flagChips = [];
+    if (r.buy_now_pct != null && Number.isFinite(Number(r.buy_now_pct))) {
+      const bp = Number(r.buy_now_pct);
+      const bCls = bp >= 57 ? "rank-bsn-strong" : (bp >= 50 ? "rank-bsn-good" : (bp >= 35 ? "rank-bsn-mid" : "rank-bsn-low"));
+      flagChips.push(`<span class="pro-nb ${bCls}">⚡ Mua Ngay ${bp.toFixed(1)}%</span>`);
+    }
+    if (r.sell_now_pct != null && Number.isFinite(Number(r.sell_now_pct)) && (activeRankingTab === "buy_signal" || Number(r.sell_now_pct) >= 50)) {
+      const sp = Number(r.sell_now_pct);
+      flagChips.push(`<span class="pro-nb ${sp >= 52 ? "pro-nb-down" : ""}">📉 Bán Ngay ${sp.toFixed(1)}%</span>`);
+    }
+    if (isShortBounce) {
+      flagChips.push(`<span class="pro-nb rank-sb-chip">${r.promoted_by_buy_signal ? "✨ Ưu tiên kết hợp • Nhịp hồi ngắn" : "⚡ Nhịp hồi ngắn ≤7p"}</span>`);
+    }
+    if (r.v16_rank != null && activeRankingTab !== "current") {
+      flagChips.push(`<span class="pro-nb">🎯 Hạng nền #${Number(r.v16_rank)}${r.v16_of ? `/${Number(r.v16_of)}` : ""}</span>`);
+    }
+    if (r.quality_gates && typeof r.quality_gates === "object") {
+      if (r.quality_gates.passed) {
+        flagChips.push(`<span class="pro-nb pro-nb-up">✅ Đạt 3 tiêu chí an toàn</span>`);
+      } else if (Array.isArray(r.quality_gates.failed_reasons_vi) && r.quality_gates.failed_reasons_vi.length) {
+        flagChips.push(`<span class="pro-nb pro-nb-down" title="${escapeHtml(r.quality_gates.failed_reasons_vi.join("; "))}">⚠️ Chưa đạt tiêu chí an toàn</span>`);
+      }
+    }
     if (rtf && rtf.tier && rtf.tier !== "clean") {
       flagChips.push(`<span class="pro-nb ${rtf.tier === "exclude" ? "pro-nb-down" : "pro-nb-warn"}" title="${escapeHtml(rtf.summary_vi || "")}">${rtf.tier === "exclude" ? "🚫" : "⚠️"} ${escapeHtml(rtf.badge_vi || "")}</span>`);
     }
     if (pf) {
       if (pf.admin_badge_vi) flagChips.push(`<span class="pro-nb pro-nb-down">🏛️ ${escapeHtml(pf.admin_badge_vi)}</span>`);
-      if (pf.is_value_trap) flagChips.push(`<span class="pro-nb pro-nb-down">📉 Tài chính yếu (${pf.fund_score}/100)</span>`);
-      else if (pf.fund_score != null) flagChips.push(`<span class="pro-nb ${pf.fund_score >= 70 ? "pro-nb-up" : ""}">🏛️ Tài chính ${pf.fund_score}/100</span>`);
+      if (pf.is_value_trap) flagChips.push(`<span class="pro-nb pro-nb-down">📉 Tài chính yếu (${Number(pf.fund_score)}/100)</span>`);
+      else if (pf.fund_score != null) flagChips.push(`<span class="pro-nb ${Number(pf.fund_score) >= 70 ? "pro-nb-up" : ""}">🏛️ Tài chính ${Number(pf.fund_score)}/100</span>`);
       if (pf.news_caution) flagChips.push(`<span class="pro-nb pro-nb-down">📰 Có tin xấu</span>`);
-      if (pf.sector && pf.sector_held_count >= 2) flagChips.push(`<span class="pro-nb pro-nb-down">⚖️ Đang giữ ${pf.sector_held_count} mã ${escapeHtml(pf.sector)}</span>`);
+      if (pf.sector && Number(pf.sector_held_count) >= 2) flagChips.push(`<span class="pro-nb pro-nb-down">⚖️ Đang giữ ${Number(pf.sector_held_count)} mã ${escapeHtml(pf.sector)}</span>`);
       else if (pf.sector) flagChips.push(`<span class="pro-nb">${escapeHtml(pf.sector)}</span>`);
     }
 
+    const scoreUnit = activeRankingTab === "buy_signal" ? "%" : "/100";
+    const zeroAllocLabel = (action === "CHỜ TÍN HIỆU" || action === "CHƯA ĐẠT TIÊU CHÍ" || action === "ĐANG NẮM GIỮ" || action === "QUAN SÁT")
+      ? `${escapeHtml(r.action)} (0%)`
+      : "Dự phòng (0%)";
     const card = document.createElement("div");
-    card.className = `rank-item ${alloc > 0 ? "is-buy" : ""}`;
+    card.className = `rank-item ${alloc > 0 ? "is-buy" : ""}${isShortBounce && alloc > 0 ? " is-short-bounce" : ""}`;
     card.innerHTML = `
       <div class="rank-no">#${escapeHtml(r.rank ?? "")}</div>
       <div class="rank-head">
@@ -2386,10 +2502,10 @@ function renderRankingList(data) {
         <span class="stock-pill-action ${actionClass}">${escapeHtml(action || "--")}</span>
       </div>
       <div class="rank-score">
-        <div class="rank-score-num">${score}<span class="rank-score-label">/100</span></div>
+        <div class="rank-score-num">${score}<span class="rank-score-label">${scoreUnit}</span></div>
         <div class="rank-score-track"><div class="rank-score-fill" style="width:${score}%"></div></div>
       </div>
-      <div class="rank-alloc ${alloc > 0 ? "" : "zero"}">${alloc > 0 ? `Tỷ trọng: <span class="pct">${alloc}%</span>${moneyText}` : "Dự phòng (0%)"}</div>
+      <div class="rank-alloc ${alloc > 0 ? "" : "zero"}">${alloc > 0 ? `Tỷ trọng: <span class="pct">${alloc}%</span>${moneyText}` : zeroAllocLabel}</div>
       ${flagChips.length ? `<div class="rank-levels" style="margin-top:4px;">${flagChips.join("")}</div>` : ""}
       <div class="rank-levels">${levels}</div>
       <div class="rank-reason">${escapeHtml(r.reason_vi || "")}</div>

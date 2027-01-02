@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cố Vấn Chứng Khoán AI (SSI iBoard) • V33</title>
+  <title>Cố Vấn Chứng Khoán AI (SSI iBoard) • V34</title>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="static/favicon.png?v=2">
   <link rel="shortcut icon" href="static/favicon.ico?v=2">
 
-  <link rel="stylesheet" href="static/style.css?v=c4da6768">
+  <link rel="stylesheet" href="static/style.css?v=377f4336">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -33,7 +33,7 @@
       <div>
         <div class="brand-title">
           Cố Vấn Chứng Khoán AI (Bảng Điện SSI iBoard)
-          <span class="brand-badge" id="app-version-badge">V33</span>
+          <span class="brand-badge" id="app-version-badge">V34</span>
         </div>
         <div class="brand-subtitle">Dành cho Nhà Đầu Tư Cá Nhân • Gợi ý mã nên mua, giá mua và giá bán</div>
       </div>
@@ -342,6 +342,21 @@
       <div class="rank-money-hint">Tự tính số tiền &amp; số cổ phiếu cho từng mã.</div>
     </section>
 
+    <section class="rank-tabs-bar" id="ranking-tabs-bar" role="tablist" aria-label="Chọn chiến lược gợi ý mua">
+      <button type="button" class="rank-tab-btn active" data-rank-tab="current" role="tab" aria-selected="true">
+        <span class="rank-tab-title">🏆 Hiện tại</span>
+        <span class="rank-tab-sub">Gom chỉnh sâu • ~20 phiên</span>
+      </button>
+      <button type="button" class="rank-tab-btn" data-rank-tab="sweet_spot" role="tab" aria-selected="false">
+        <span class="rank-tab-title">✨ Điểm ngọt (Kết hợp)</span>
+        <span class="rank-tab-sub">Mua Ngay + Hiện tại • Kỷ lục +54,4%/năm</span>
+      </button>
+      <button type="button" class="rank-tab-btn" data-rank-tab="buy_signal" role="tab" aria-selected="false">
+        <span class="rank-tab-title">⚡ Tín hiệu Mua Ngay</span>
+        <span class="rank-tab-sub">Lướt nhịp hồi ngắn 5–7 phiên • Lọc 3 tiêu chí</span>
+      </button>
+    </section>
+
     <section class="rank-card rank-summary" id="ranking-summary" style="display: none;"></section>
 
     <section id="ranking-list" class="ranking-list"></section>
@@ -522,6 +537,6 @@
 
   <div class="toast" id="app-toast"></div>
 
-  <script src="static/app.js?v=925a1459"></script>
+  <script src="static/app.js?v=68dc33d3"></script>
 </body>
 </html>
