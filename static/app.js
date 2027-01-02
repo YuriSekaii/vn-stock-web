@@ -2455,11 +2455,6 @@ function renderRankingList(data) {
     const pf = r.pro_flags || null;
     const rtf = r.toxic_filter || null;
     const flagChips = [];
-    if (r.buy_now_pct != null && Number.isFinite(Number(r.buy_now_pct))) {
-      const bp = Number(r.buy_now_pct);
-      const bCls = bp >= 57 ? "rank-bsn-strong" : (bp >= 50 ? "rank-bsn-good" : (bp >= 35 ? "rank-bsn-mid" : "rank-bsn-low"));
-      flagChips.push(`<span class="pro-nb ${bCls}">⚡ Mua Ngay ${bp.toFixed(1)}%</span>`);
-    }
     if (r.sell_now_pct != null && Number.isFinite(Number(r.sell_now_pct)) && (activeRankingTab === "buy_signal" || Number(r.sell_now_pct) >= 50)) {
       const sp = Number(r.sell_now_pct);
       flagChips.push(`<span class="pro-nb ${sp >= 52 ? "pro-nb-down" : ""}">📉 Bán Ngay ${sp.toFixed(1)}%</span>`);
@@ -2489,7 +2484,31 @@ function renderRankingList(data) {
       else if (pf.sector) flagChips.push(`<span class="pro-nb">${escapeHtml(pf.sector)}</span>`);
     }
 
-    const scoreUnit = activeRankingTab === "buy_signal" ? "%" : "/100";
+    const rawModelScore = r.model_score != null && Number.isFinite(Number(r.model_score))
+      ? Math.max(0, Math.min(100, Math.round(Number(r.model_score))))
+      : (activeRankingTab !== "buy_signal" ? score : null);
+    const rawBuyNow = r.buy_now_pct != null && Number.isFinite(Number(r.buy_now_pct))
+      ? Math.max(0, Math.min(100, Number(r.buy_now_pct)))
+      : (activeRankingTab === "buy_signal" ? score : null);
+    const bsnTone = rawBuyNow == null
+      ? "bsn-na"
+      : (rawBuyNow >= 57 ? "bsn-strong" : (rawBuyNow >= 50 ? "bsn-good" : (rawBuyNow >= 35 ? "bsn-mid" : "bsn-low")));
+    const modelPrimary = activeRankingTab !== "buy_signal";
+    const buyPrimary = activeRankingTab === "buy_signal" || activeRankingTab === "sweet_spot";
+    const modelBoxHtml = `
+      <div class="rank-metric-box${modelPrimary ? " is-primary" : ""}">
+        <div class="rank-metric-lbl">Điểm mô hình</div>
+        <div class="rank-score-num">${rawModelScore != null ? rawModelScore : "--"}<span class="rank-score-label">/100</span></div>
+        <div class="rank-score-track"><div class="rank-score-fill" style="width:${rawModelScore != null ? rawModelScore : 0}%"></div></div>
+      </div>`;
+    const buyBoxHtml = `
+      <div class="rank-metric-box ${bsnTone}${buyPrimary ? " is-primary" : ""}">
+        <div class="rank-metric-lbl">⚡ Mua Ngay</div>
+        <div class="rank-score-num">${rawBuyNow != null ? rawBuyNow.toFixed(1) : "--"}<span class="rank-score-label">%</span></div>
+        <div class="rank-score-track"><div class="rank-score-fill" style="width:${rawBuyNow != null ? rawBuyNow : 0}%"></div></div>
+      </div>`;
+    const dualMetricsHtml = activeRankingTab === "buy_signal" ? (buyBoxHtml + modelBoxHtml) : (modelBoxHtml + buyBoxHtml);
+
     const zeroAllocLabel = (action === "CHỜ TÍN HIỆU" || action === "CHƯA ĐẠT TIÊU CHÍ" || action === "ĐANG NẮM GIỮ" || action === "QUAN SÁT")
       ? `${escapeHtml(r.action)} (0%)`
       : "Dự phòng (0%)";
@@ -2501,10 +2520,7 @@ function renderRankingList(data) {
         <span class="rank-ticker">${escapeHtml(r.ticker)}</span>
         <span class="stock-pill-action ${actionClass}">${escapeHtml(action || "--")}</span>
       </div>
-      <div class="rank-score">
-        <div class="rank-score-num">${score}<span class="rank-score-label">${scoreUnit}</span></div>
-        <div class="rank-score-track"><div class="rank-score-fill" style="width:${score}%"></div></div>
-      </div>
+      <div class="rank-score rank-score-dual">${dualMetricsHtml}</div>
       <div class="rank-alloc ${alloc > 0 ? "" : "zero"}">${alloc > 0 ? `Tỷ trọng: <span class="pct">${alloc}%</span>${moneyText}` : zeroAllocLabel}</div>
       ${flagChips.length ? `<div class="rank-levels" style="margin-top:4px;">${flagChips.join("")}</div>` : ""}
       <div class="rank-levels">${levels}</div>
